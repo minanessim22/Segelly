@@ -1,0 +1,6 @@
+{
+  "name": "مدار المعدات - إدارة الونش والربع نقل",
+  "description": "نظام إدارة تشغيل الونش وسيارة الربع نقل والسائقين والوقود والصيانة بدون إنترنت",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

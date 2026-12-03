@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#111827" />
+  <rect x="36" y="36" width="440" height="440" rx="72" fill="none" stroke="#F59E0B" stroke-width="14" opacity="0.25" />
+  <!-- Industrial Crane Boom & Hook -->
+  <path d="M120 390 L165 130 L385 110 L385 148 L205 162 L175 390 Z" fill="#F59E0B" />
+  <rect x="92" y="372" width="144" height="36" rx="8" fill="#E5E7EB" />
+  <line x1="352" y1="145" x2="352" y2="270" stroke="#F59E0B" stroke-width="14" stroke-linecap="round" />
+  <path d="M352 270 C352 308 312 315 312 288 C312 275 322 268 332 272" fill="none" stroke="#FBBF24" stroke-width="16" stroke-linecap="round" />
+  <circle cx="352" cy="145" r="14" fill="#111827" stroke="#F59E0B" stroke-width="8" />
+</svg>
