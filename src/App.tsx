@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  Cloud,
   Construction,
   Fuel,
   HardDrive,
@@ -9,6 +10,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { CraneView } from './components/CraneView';
+import { DataSettingsSheet } from './components/DataSettingsSheet';
 import { FuelView } from './components/FuelView';
 import { MaintenanceBanner } from './components/MaintenanceBanner';
 import { OilView } from './components/OilView';
@@ -63,6 +65,7 @@ export default function App() {
   });
   const [hydrated, setHydrated] = useState(false);
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateString());
+  const [dataSettingsOpen, setDataSettingsOpen] = useState(false);
   const cloudBackup = useFirebaseBackup(snapshot, hydrated);
 
   useEffect(() => {
@@ -418,6 +421,19 @@ export default function App() {
               <HardDrive size={13} aria-hidden="true" />
               <span>حفظ محلي</span>
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                setDataSettingsOpen(true);
+              }}
+              className={`header-cloud ${cloudBackup.user ? 'header-cloud--linked' : ''}`}
+              aria-label="فتح النسخ الاحتياطي والبيانات"
+              title="النسخ الاحتياطي والبيانات"
+            >
+              <Cloud size={18} aria-hidden="true" />
+              {cloudBackup.user && <span className="header-cloud__dot" aria-hidden="true" />}
+            </button>
             <PWAInstallButton />
           </div>
         </div>
@@ -528,15 +544,19 @@ export default function App() {
           )}
 
           {activeTab === 'reports' && (
-            <ReportsView
-              snapshot={snapshot}
-              cloudBackup={cloudBackup}
-              onRestoreSnapshot={handleRestoreSnapshot}
-            />
+            <ReportsView snapshot={snapshot} />
           )}
           </div>
         </div>
       </main>
+
+      <DataSettingsSheet
+        open={dataSettingsOpen}
+        onClose={() => setDataSettingsOpen(false)}
+        snapshot={snapshot}
+        cloudBackup={cloudBackup}
+        onRestoreSnapshot={handleRestoreSnapshot}
+      />
 
       <nav className="mobile-nav no-print" aria-label="التنقل السفلي">
         <div className="mobile-nav__hazard" />

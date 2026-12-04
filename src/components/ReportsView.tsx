@@ -2,10 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
-  Download,
   FileSpreadsheet,
   HardDrive,
-  MessageCircle,
   Printer,
 } from 'lucide-react';
 import type {
@@ -13,26 +11,18 @@ import type {
   FleetDatabaseSnapshot,
   ReportFilter,
 } from '../types/fleet';
-import type { CloudBackupController } from '../hooks/useFirebaseBackup';
 import {
   computeOperationsReport,
   formatCurrencyEGP,
   formatNumber,
 } from '../utils/calculations';
-import {
-  downloadCsvReport,
-  downloadExcelReport,
-  generateWhatsAppReport,
-} from '../utils/export';
+import { downloadExcelReport, generateWhatsAppReport } from '../utils/export';
 import { driverDisplayName } from '../utils/drivers';
 import { formatArabicDate, getLocalDateString } from '../utils/time';
-import { CloudBackupPanel } from './CloudBackupPanel';
 import { PayrollReport } from './PayrollReport';
 
 interface ReportsViewProps {
   snapshot: FleetDatabaseSnapshot;
-  cloudBackup: CloudBackupController;
-  onRestoreSnapshot: (snapshot: FleetDatabaseSnapshot) => void;
 }
 
 const PRESETS: { id: DateFilterPreset; label: string }[] = [
@@ -42,11 +32,7 @@ const PRESETS: { id: DateFilterPreset; label: string }[] = [
   { id: 'custom', label: 'مخصص' },
 ];
 
-export const ReportsView: React.FC<ReportsViewProps> = ({
-  snapshot,
-  cloudBackup,
-  onRestoreSnapshot,
-}) => {
+export const ReportsView: React.FC<ReportsViewProps> = ({ snapshot }) => {
   const today = getLocalDateString();
   const [filter, setFilter] = useState<ReportFilter>({
     preset: 'month',
@@ -55,8 +41,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     driverId: 'all',
   });
 
-  const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
-  const [showWhatsAppPreview, setShowWhatsAppPreview] = useState(false);
+  const [copiedReport, setCopiedReport] = useState(false);
   const [printMode, setPrintMode] = useState<'all' | 'payroll'>('all');
 
   useEffect(() => {
@@ -98,7 +83,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     [report, selectedDriverName]
   );
 
-  const handleCopyWhatsApp = async () => {
+  const handleCopyReport = async () => {
     try {
       await navigator.clipboard.writeText(whatsappText);
     } catch {
@@ -109,23 +94,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       document.execCommand('copy');
       document.body.removeChild(textarea);
     }
-    setCopiedWhatsApp(true);
-    setShowWhatsAppPreview(true);
-    window.setTimeout(() => setCopiedWhatsApp(false), 3200);
-  };
-
-  const handleDownloadJsonBackup = () => {
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `madar-backup-${today}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setCopiedReport(true);
+    window.setTimeout(() => setCopiedReport(false), 3200);
   };
 
   return (
@@ -134,7 +104,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <div>
           <h1 className="page-head__title">التقارير والتصدير</h1>
           <p className="page-head__sub">
-            كشف قبض شهري، ساعات التشغيل والمستحقات والمصروفات، مع تصدير واتساب أو إكسل أو PDF.
+            كشف قبض شهري وساعات التشغيل والمستحقات والمصروفات، مع نسخ التقرير أو طباعة PDF أو تصدير إكسل.
           </p>
         </div>
         <div className="page-head__aside">
@@ -151,8 +121,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </div>
 
       <PayrollReport snapshot={snapshot} onPrintPayroll={handlePrintPayroll} />
-
-      <CloudBackupPanel controller={cloudBackup} onRestoreSnapshot={onRestoreSnapshot} />
 
       <div className="reports-operations stack">
         <section className="panel no-print" aria-label="عوامل تصفية التقارير">
@@ -240,20 +208,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
 
             <div className="export-grid">
-              <button type="button" onClick={handleCopyWhatsApp} className="btn btn--primary">
-                {copiedWhatsApp ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                <span>{copiedWhatsApp ? 'تم نسخ الملخص' : 'نسخ واتساب'}</span>
+              <button type="button" onClick={handleCopyReport} className="btn btn--primary">
+                {copiedReport ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                <span>{copiedReport ? 'تم نسخ التقرير' : 'نسخ التقرير'}</span>
               </button>
-
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(whatsappText)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn--outline"
-              >
-                <MessageCircle aria-hidden="true" />
-                <span>فتح واتساب</span>
-              </a>
 
               <button
                 type="button"
@@ -264,37 +222,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <span>إكسل</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => downloadCsvReport(report, snapshot.drivers)}
-                className="btn btn--outline"
-              >
-                <Download aria-hidden="true" />
-                <span>CSV</span>
-              </button>
-
               <button type="button" onClick={handlePrintAll} className="btn btn--outline btn--span">
                 <Printer aria-hidden="true" />
                 <span>طباعة / PDF</span>
               </button>
             </div>
-
-            {showWhatsAppPreview && (
-              <div className="whatsapp-preview">
-                <div className="whatsapp-preview__head">
-                  <span>معاينة رسالة واتساب</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowWhatsAppPreview(false)}
-                    className="text-[11px] font-semibold"
-                    style={{ color: 'var(--ink-2)' }}
-                  >
-                    إخفاء
-                  </button>
-                </div>
-                <pre>{whatsappText}</pre>
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -567,37 +499,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </section>
       </div>
-
-      <section className="panel no-print" aria-labelledby="local-data-title">
-        <div className="panel__head">
-          <div>
-            <h2 id="local-data-title" className="panel__title flex items-center gap-2">
-              <HardDrive size={17} aria-hidden="true" />
-              البيانات الأساسية على هذا الجهاز
-            </h2>
-            <p className="panel__sub">
-              المصدر الأساسي هو IndexedDB وLocalStorage على الجهاز. النسخة السحابية في الأعلى اختيارية وإضافية.
-            </p>
-          </div>
-          <span className="panel__meta">المصدر الأساسي</span>
-        </div>
-        <div className="panel__body">
-          <div className="notice notice--info">
-            <HardDrive aria-hidden="true" />
-            <span>
-              يظل التطبيق يعمل بدون إنترنت، والبيانات محفوظة محلياً حتى لو تعذر رفع النسخة السحابية.
-              خذ نسخة JSON احتياطية دورية كطبقة إضافية.
-            </span>
-          </div>
-
-          <div className="data-tools__body mt-3">
-            <button type="button" onClick={handleDownloadJsonBackup} className="btn btn--sm btn--outline">
-              <Download aria-hidden="true" />
-              <span>نسخة JSON احتياطية</span>
-            </button>
-          </div>
-        </div>
-      </section>
       </div>
     </div>
   );

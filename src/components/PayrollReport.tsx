@@ -228,7 +228,7 @@ export const PayrollReport: React.FC<PayrollReportProps> = ({
             </button>
             <button type="button" onClick={handleCopy} className="btn btn--outline">
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              <span>{copied ? 'تم النسخ' : 'نسخ واتساب'}</span>
+              <span>{copied ? 'تم نسخ الكشف' : 'نسخ الكشف'}</span>
             </button>
           </div>
         </div>
