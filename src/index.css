@@ -1773,7 +1773,7 @@ svg {
 
 .driver-list {
   list-style: none;
-  margin: 0;
+  margin: 6px 0 0;
   padding: 0;
 }
 
@@ -1787,6 +1787,20 @@ svg {
 
 .driver-row:last-child {
   border-bottom: 0;
+}
+
+.driver-row__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.driver-delete-hint {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .driver-avatar {

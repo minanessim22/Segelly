@@ -37,6 +37,7 @@ interface TruckDriversViewProps {
   defaultDriverId: string | null;
   onAddDriver: (driver: Omit<Driver, 'id' | 'created_at' | 'is_synced'>) => void;
   onToggleDriverActive: (id: string) => void;
+  onDeleteDriver: (id: string) => void;
   onSetDefaultDriver: (id: string) => void;
   onAddShift: (shift: Omit<TruckShift, 'id' | 'created_at' | 'is_synced'>) => void;
   onUpdateShift: (
@@ -72,6 +73,7 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
   defaultDriverId,
   onAddDriver,
   onToggleDriverActive,
+  onDeleteDriver,
   onSetDefaultDriver,
   onAddShift,
   onUpdateShift,
@@ -80,6 +82,7 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
   const activeDrivers = drivers.filter((driver) => driver.is_active);
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateString());
   const [notice, setNotice] = useState<Notice>(null);
+  const [driverDeleteNotice, setDriverDeleteNotice] = useState<Notice>(null);
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -314,6 +317,29 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
     setDriverError('');
     setDriverFeedback(`تمت إضافة ${trimmedName}`);
     window.setTimeout(() => setDriverFeedback(''), 3200);
+  };
+
+  const handleDeleteDriverRequest = (driver: Driver) => {
+    const shiftCount = shifts.filter((shift) => shift.driver_id === driver.id).length;
+    if (shiftCount > 0) {
+      const shiftLabel =
+        shiftCount === 1
+          ? 'وردية واحدة مسجلة'
+          : shiftCount === 2
+            ? 'ورديتين مسجلتين'
+            : `${formatNumber(shiftCount)} ورديات مسجلة`;
+      setDriverDeleteNotice({
+        kind: 'error',
+        text: `لا يمكن حذف ${driver.name} لأن له ${shiftLabel}. أوقفه بدلاً من ذلك للحفاظ على تقارير القبض.`,
+      });
+      return;
+    }
+    onDeleteDriver(driver.id);
+    tapFeedback(12);
+    setDriverDeleteNotice({
+      kind: 'success',
+      text: `تم حذف السائق ${driver.name}.`,
+    });
   };
 
   const sortedShifts = [...shifts].sort(
@@ -713,67 +739,87 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
                 أضف أول سائق من النموذج أعلاه.
               </div>
             ) : (
-              <ul data-testid="drivers-list" className="driver-list mt-3">
-                {drivers.map((driver) => (
-                  <li
-                    key={driver.id}
-                    className={`driver-row ${driver.is_active ? '' : 'driver-row--inactive'}`}
-                  >
-                    <span className="driver-avatar" aria-hidden="true">
-                      {initials(driver.name)}
-                    </span>
-                    <div className="driver-row__main">
-                      <div className="driver-row__name">
-                        <span>{driver.name}</span>
-                        <span
-                          className={`driver-status ${
-                            driver.is_active ? 'driver-status--active' : 'driver-status--inactive'
-                          }`}
-                        >
-                          {driver.is_active ? 'نشط' : 'غير نشط'}
-                        </span>
-                      </div>
-                      <div className="driver-row__meta">
-                        <span>
-                          {formatCurrencyEGP(driver.rate)} /{' '}
-                          {driver.pay_type === 'daily' ? 'يومية' : 'ساعة'}
-                        </span>
-                        {driver.phone && (
-                          <span dir="ltr" className="mono">
-                            {driver.phone}
-                          </span>
-                        )}
-                        {driver.id === defaultDriver?.id && (
-                          <span style={{ color: 'var(--orange)', fontWeight: 600 }}>أساسي</span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onToggleDriverActive(driver.id)}
-                      aria-pressed={driver.is_active}
-                      aria-label={
-                        driver.is_active
-                          ? `إيقاف السائق ${driver.name}`
-                          : `تفعيل السائق ${driver.name}`
-                      }
-                      className={`driver-toggle ${driver.is_active ? 'driver-toggle--on' : ''}`}
+              <>
+                <p className="driver-delete-hint">
+                  للحذف اضغط أيقونة سلة المهملات مرتين. السائق الذي له ورديات سابقة لا يُحذف،
+                  أوقفه للحفاظ على تقارير القبض.
+                </p>
+                <ul data-testid="drivers-list" className="driver-list">
+                  {drivers.map((driver) => (
+                    <li
+                      key={driver.id}
+                      className={`driver-row ${driver.is_active ? '' : 'driver-row--inactive'}`}
                     >
-                      {driver.is_active ? (
-                        <span className="inline-flex items-center gap-1">
-                          <UserMinus size={12} aria-hidden="true" />
-                          إيقاف
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1">
-                          <UserCheck size={12} aria-hidden="true" />
-                          تفعيل
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                      <span className="driver-avatar" aria-hidden="true">
+                        {initials(driver.name)}
+                      </span>
+                      <div className="driver-row__main">
+                        <div className="driver-row__name">
+                          <span>{driver.name}</span>
+                          <span
+                            className={`driver-status ${
+                              driver.is_active ? 'driver-status--active' : 'driver-status--inactive'
+                            }`}
+                          >
+                            {driver.is_active ? 'نشط' : 'غير نشط'}
+                          </span>
+                        </div>
+                        <div className="driver-row__meta">
+                          <span>
+                            {formatCurrencyEGP(driver.rate)} /{' '}
+                            {driver.pay_type === 'daily' ? 'يومية' : 'ساعة'}
+                          </span>
+                          {driver.phone && (
+                            <span dir="ltr" className="mono">
+                              {driver.phone}
+                            </span>
+                          )}
+                          {driver.id === defaultDriver?.id && (
+                            <span style={{ color: 'var(--orange)', fontWeight: 600 }}>أساسي</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="driver-row__actions">
+                        <button
+                          type="button"
+                          onClick={() => onToggleDriverActive(driver.id)}
+                          aria-pressed={driver.is_active}
+                          aria-label={
+                            driver.is_active
+                              ? `إيقاف السائق ${driver.name}`
+                              : `تفعيل السائق ${driver.name}`
+                          }
+                          className={`driver-toggle ${driver.is_active ? 'driver-toggle--on' : ''}`}
+                        >
+                          {driver.is_active ? (
+                            <span className="inline-flex items-center gap-1">
+                              <UserMinus size={12} aria-hidden="true" />
+                              إيقاف
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              <UserCheck size={12} aria-hidden="true" />
+                              تفعيل
+                            </span>
+                          )}
+                        </button>
+                        <DeleteButton
+                          label={`السائق ${driver.name}`}
+                          onConfirm={() => handleDeleteDriverRequest(driver)}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {driverDeleteNotice && (
+                  <p
+                    role={driverDeleteNotice.kind === 'error' ? 'alert' : 'status'}
+                    className={`notice notice--${driverDeleteNotice.kind === 'error' ? 'error' : 'success'}`}
+                  >
+                    {driverDeleteNotice.text}
+                  </p>
+                )}
+              </>
             )}
           </div>
         </section>

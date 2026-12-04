@@ -308,6 +308,26 @@ export default function App() {
     }));
   };
 
+  const handleDeleteDriver = (id: string) => {
+    updateSnapshot((prev) => {
+      // Drivers with shift history stay in the archive so payroll reports
+      // and historical rows keep a valid name and wage calculation.
+      if (prev.truck_shifts.some((shift) => shift.driver_id === id)) {
+        return prev;
+      }
+      const remaining = prev.drivers.filter((driver) => driver.id !== id);
+      const nextDefault =
+        prev.truck_default_driver_id === id
+          ? remaining.find((driver) => driver.is_active)?.id ?? null
+          : prev.truck_default_driver_id;
+      return {
+        ...prev,
+        drivers: remaining,
+        truck_default_driver_id: nextDefault,
+      };
+    });
+  };
+
   const handleAddShift = (entry: Omit<TruckShift, 'id' | 'created_at' | 'is_synced'>) => {
     const newShift: TruckShift = { ...createSyncFields(), ...entry };
     updateSnapshot((prev) => ({
@@ -519,6 +539,7 @@ export default function App() {
               defaultDriverId={snapshot.truck_default_driver_id ?? null}
               onAddDriver={handleAddDriver}
               onToggleDriverActive={handleToggleDriverActive}
+              onDeleteDriver={handleDeleteDriver}
               onSetDefaultDriver={handleSetDefaultDriver}
               onAddShift={handleAddShift}
               onUpdateShift={handleUpdateShift}
