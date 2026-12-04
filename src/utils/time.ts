@@ -17,6 +17,13 @@ export function getLocalDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function addDaysIso(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + days);
+  return getLocalDateString(date);
+}
+
 export function dateToTime12(input: Date | number): Time12Value {
   const d = typeof input === 'number' ? new Date(input) : input;
   const h24 = d.getHours();

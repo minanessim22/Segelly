@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addDaysIso,
   calculateRangeDurationHours,
   dateToTime12,
   formatArabicDate,
@@ -82,4 +83,10 @@ test('builds accurate month ranges for payroll reports, including leap years', (
   assert.deepEqual(getMonthRange('2024-02'), { from: '2024-02-01', to: '2024-02-29' });
   assert.match(formatArabicMonthYear('2026-12'), /2026/);
   assert.match(formatArabicMonthYear('2026-12'), /ديسمبر/);
+});
+
+test('moves safely across day, month, and year boundaries', () => {
+  assert.equal(addDaysIso('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDaysIso('2026-03-01', -1), '2026-02-28');
+  assert.equal(addDaysIso('2024-02-28', 1), '2024-02-29');
 });

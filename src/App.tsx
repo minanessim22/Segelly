@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  CheckCircle2,
   Cloud,
   Construction,
   Fuel,
@@ -37,6 +38,7 @@ import { formatNumber, getMaintenanceStatus } from './utils/calculations';
 import { isDayShift } from './utils/drivers';
 import {
   calculateElapsedDurationHours,
+  addDaysIso,
   formatArabicDate,
   formatTime12Arabic,
   formatTimestamp12Arabic,
@@ -66,6 +68,7 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateString());
   const [dataSettingsOpen, setDataSettingsOpen] = useState(false);
+  const [autoLogMessage, setAutoLogMessage] = useState<string | null>(null);
   const cloudBackup = useFirebaseBackup(snapshot, hydrated);
 
   useEffect(() => {
@@ -123,8 +126,9 @@ export default function App() {
     []
   );
 
-  // Local-only daily log: once per day, create the standard 8–4 truck shift
-  // for the default driver. If it is deleted, it is not re-created that day.
+  // Automatic day log: create the standard 8–4 day shift for the default driver
+  // for today, and fill any missed days since the last automatic run. Evenings
+  // remain manual because they happen only when there is a night job.
   useEffect(() => {
     if (!hydrated) return;
     const activeDrivers = snapshot.drivers.filter((driver) => driver.is_active);
@@ -133,43 +137,68 @@ export default function App() {
       activeDrivers[0]?.id;
     if (!defaultId) return;
 
-    const dayShiftExists = snapshot.truck_shifts.some(
-      (shift) => shift.date === todayKey && isDayShift(shift)
+    const dayShiftDates = new Set(
+      snapshot.truck_shifts.filter(isDayShift).map((shift) => shift.date)
     );
+    const lastAuto = snapshot.last_truck_auto_date;
+    const validLastAuto = lastAuto && /^\d{4}-\d{2}-\d{2}$/.test(lastAuto) ? lastAuto : null;
+    const datesToCreate: string[] = [];
 
-    if (dayShiftExists) {
-      if (
-        snapshot.last_truck_auto_date !== todayKey ||
-        snapshot.truck_default_driver_id !== defaultId
-      ) {
-        updateSnapshot((prev) => ({
-          ...prev,
-          truck_default_driver_id: defaultId,
-          last_truck_auto_date: todayKey,
-        }));
+    if (validLastAuto && validLastAuto < todayKey) {
+      let cursor = addDaysIso(validLastAuto, 1);
+      while (cursor <= todayKey) {
+        if (!dayShiftDates.has(cursor)) datesToCreate.push(cursor);
+        cursor = addDaysIso(cursor, 1);
       }
+    } else if (!validLastAuto && !dayShiftDates.has(todayKey)) {
+      datesToCreate.push(todayKey);
+    }
+
+    if (datesToCreate.length > 0) {
+      const startTime = formatTime12Arabic({ hour: 8, minute: 0, period: 'AM' });
+      const endTime = formatTime12Arabic({ hour: 4, minute: 0, period: 'PM' });
+      const autoShifts: TruckShift[] = datesToCreate.map((date) => ({
+        ...createSyncFields(),
+        date,
+        shift_type: 'day',
+        driver_id: defaultId,
+        start_time: startTime,
+        end_time: endTime,
+        truck_hours: 8,
+        driver_hours: 8,
+      }));
+
+      updateSnapshot((prev) => ({
+        ...prev,
+        truck_default_driver_id: defaultId,
+        last_truck_auto_date: todayKey,
+        truck_shifts: [...autoShifts, ...prev.truck_shifts],
+      }));
+
+      setAutoLogMessage(
+        datesToCreate.length === 1
+          ? `تم تسجيل وردية ${formatArabicDate(datesToCreate[0])} تلقائياً بالسائق الأساسي.`
+          : `تم تسجيل ${
+              datesToCreate.length === 2 ? 'يومين' : `${formatNumber(datesToCreate.length)} أيام`
+            } تلقائياً بالسائق الأساسي، من ${formatArabicDate(
+              datesToCreate[0]
+            )} إلى ${formatArabicDate(datesToCreate[datesToCreate.length - 1])}.`
+      );
       return;
     }
 
-    if (snapshot.last_truck_auto_date === todayKey) return;
-
-    const autoShift: TruckShift = {
-      ...createSyncFields(),
-      date: todayKey,
-      shift_type: 'day',
-      driver_id: defaultId,
-      start_time: formatTime12Arabic({ hour: 8, minute: 0, period: 'AM' }),
-      end_time: formatTime12Arabic({ hour: 4, minute: 0, period: 'PM' }),
-      truck_hours: 8,
-      driver_hours: 8,
-    };
-
-    updateSnapshot((prev) => ({
-      ...prev,
-      truck_default_driver_id: defaultId,
-      last_truck_auto_date: todayKey,
-      truck_shifts: [autoShift, ...prev.truck_shifts],
-    }));
+    // Keep the default driver and last-run marker in sync without recreating
+    // a shift that the user deliberately deleted earlier today.
+    if (
+      snapshot.last_truck_auto_date !== todayKey ||
+      snapshot.truck_default_driver_id !== defaultId
+    ) {
+      updateSnapshot((prev) => ({
+        ...prev,
+        truck_default_driver_id: defaultId,
+        last_truck_auto_date: todayKey,
+      }));
+    }
   }, [
     hydrated,
     todayKey,
@@ -179,6 +208,12 @@ export default function App() {
     snapshot.last_truck_auto_date,
     updateSnapshot,
   ]);
+
+  useEffect(() => {
+    if (!autoLogMessage) return;
+    const timer = window.setTimeout(() => setAutoLogMessage(null), 9000);
+    return () => window.clearTimeout(timer);
+  }, [autoLogMessage]);
 
   const maintenance = useMemo(
     () => getMaintenanceStatus(snapshot.fuel_logs, snapshot.oil_changes),
@@ -474,6 +509,21 @@ export default function App() {
       <main className="app-main">
         <div className="app-stack">
           <OfflineIndicator />
+
+          {autoLogMessage && (
+            <div className="auto-log-banner no-print" role="status">
+              <CheckCircle2 aria-hidden="true" />
+              <span>{autoLogMessage}</span>
+              <button
+                type="button"
+                onClick={() => setAutoLogMessage(null)}
+                className="auto-log-banner__close"
+                aria-label="إغلاق إشعار التسجيل التلقائي"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           <section className="today-strip no-print" aria-label="ملخص اليوم">
             <div className="today-strip__head">

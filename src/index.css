@@ -2633,6 +2633,53 @@ svg {
   margin-top: 1px;
 }
 
+.auto-log-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid #9dc5ad;
+  border-radius: 3px;
+  background: var(--green-soft);
+  color: #145234;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.auto-log-banner > svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--green);
+}
+
+.auto-log-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.auto-log-banner__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #2d5f44;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.auto-log-banner__close:hover {
+  background: rgba(31, 122, 76, 0.1);
+}
+
 /* Collapsible date/notes block keeps the start action above the mobile fold. */
 .crane-meta {
   border: 1px solid var(--line);
