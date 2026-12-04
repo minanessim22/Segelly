@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Check, Plus, Trash2, Wrench } from 'lucide-react';
+import { Check, Droplets, Gauge, Plus, Wrench } from 'lucide-react';
 import type { OilChange } from '../types/fleet';
 import { formatCurrencyEGP, formatNumber, type MaintenanceStatus } from '../utils/calculations';
 import { formatArabicDate, getLocalDateString } from '../utils/time';
+import { tapFeedback } from '../utils/haptics';
+import { DeleteButton } from './DeleteButton';
 
 interface OilViewProps {
   logs: OilChange[];
@@ -31,8 +33,8 @@ export const OilView: React.FC<OilViewProps> = ({
   const [error, setError] = useState<string>('');
   const [feedback, setFeedback] = useState<string>('');
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
     const parsedCurrent = Number(currentKm);
     const parsedNext = Number(nextDueKm);
     const parsedCost = Number(cost);
@@ -63,10 +65,11 @@ export const OilView: React.FC<OilViewProps> = ({
       cost: Math.round(parsedCost),
       notes: notes.trim(),
     });
+    tapFeedback(12);
     setNotes('');
     setError('');
     setFeedback('تم تسجيل تغيير الزيت وتحديث موعد الصيانة القادم');
-    window.setTimeout(() => setFeedback(''), 3000);
+    window.setTimeout(() => setFeedback(''), 3200);
   };
 
   const applyInterval = (kmDelta: number) => {
@@ -84,103 +87,184 @@ export const OilView: React.FC<OilViewProps> = ({
     maintenance.status === 'overdue'
       ? 'متجاوز للموعد'
       : maintenance.status === 'due_soon'
-        ? 'اقترب الموعد (≤ 300 كم)'
+        ? 'اقترب الموعد'
         : maintenance.status === 'ok'
-          ? 'حالة الزيت جيدة'
-          : 'لم يُسجل غيار زيت بعد';
+          ? 'الزيت بحالة جيدة'
+          : 'لم يُسجل غيار بعد';
+
+  const latestOil = maintenance.latestOilChange;
+  const intervalTotal = latestOil ? Math.max(0, latestOil.next_due_km - latestOil.current_km) : 0;
+  const consumed = latestOil
+    ? Math.min(
+        intervalTotal,
+        Math.max(0, (maintenance.latestOdometer ?? latestOil.current_km) - latestOil.current_km)
+      )
+    : 0;
+  const progressPercent = intervalTotal > 0 ? Math.min(100, (consumed / intervalTotal) * 100) : 0;
+  const isOverdue = maintenance.status === 'overdue';
 
   return (
-    <div className="space-y-6">
-      {/* Status Overview Strip */}
-      <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-900 p-5 text-white sm:grid-cols-4">
+    <div className="stack">
+      <div className="page-head">
         <div>
-          <span className="block text-xs font-medium text-slate-400">حالة الصيانة</span>
-          <strong
-            className={`mt-1 block text-base font-bold ${
-              maintenance.status === 'overdue'
-                ? 'text-red-400'
-                : maintenance.status === 'due_soon'
-                  ? 'text-amber-400'
-                  : 'text-emerald-400'
-            }`}
-          >
-            {statusLabel}
-          </strong>
+          <h1 className="page-head__title">الصيانة والزيت</h1>
+          <p className="page-head__sub">
+            سجل تغييرات الزيت والفلتر، ويقارن التطبيق عداد السيارة بالموعد القادم تلقائياً.
+          </p>
         </div>
-        <div>
-          <span className="block text-xs font-medium text-slate-400">أحدث قراءة عداد</span>
-          <strong className="mt-1 block text-lg font-bold">
-            {maintenance.latestOdometer !== null ? (
-              <>
-                <span className="font-mono tabular-nums">{formatNumber(maintenance.latestOdometer)}</span> كم
-              </>
-            ) : '—'}
-          </strong>
-        </div>
-        <div>
-          <span className="block text-xs font-medium text-slate-400">التغيير القادم عند</span>
-          <strong className="mt-1 block text-lg font-bold">
-            {maintenance.latestOilChange ? (
-              <>
-                <span className="font-mono tabular-nums">{formatNumber(maintenance.latestOilChange.next_due_km)}</span> كم
-              </>
-            ) : '—'}
-          </strong>
-        </div>
-        <div>
-          <span className="block text-xs font-medium text-slate-400">المسافة المتبقية</span>
-          <strong className="mt-1 block text-lg font-bold text-amber-400">
-            {maintenance.remainingKm !== null ? (
-              <>
-                <span className="font-mono tabular-nums">{formatNumber(maintenance.remainingKm)}</span> كم
-              </>
-            ) : '—'}
-          </strong>
+        <div className="page-head__aside">
+          <span>زيوت وصيانة</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {/* Form */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5">
-          <div className="mb-5 flex items-center justify-between">
+      <section className={`panel panel--dark ${isOverdue ? '' : ''}`} aria-label="حالة الصيانة">
+        <div className="panel__body">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-slate-900">تسجيل تغيير زيت</h1>
-              <p className="mt-0.5 text-sm text-slate-500">
-                تنبيه تلقائي عند تبقي 300 كم أو أقل
-              </p>
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-flex h-9 w-9 items-center justify-center"
+                  style={{
+                    background: isOverdue ? 'var(--red)' : 'var(--yellow)',
+                    color: isOverdue ? '#fff' : 'var(--ink)',
+                    borderRadius: 2,
+                  }}
+                >
+                  <Wrench size={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <span style={{ display: 'block', color: '#aeb6ae', fontSize: 11, fontWeight: 600 }}>
+                    حالة الزيت
+                  </span>
+                  <strong style={{ display: 'block', color: '#fffdf4', fontSize: 17 }}>
+                    {statusLabel}
+                  </strong>
+                </div>
+              </div>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-              <Wrench className="h-5 w-5" aria-hidden="true" />
+
+            <div className="text-left">
+              <span style={{ display: 'block', color: '#aeb6ae', fontSize: 11 }}>المسافة المتبقية</span>
+              <strong
+                className="mono"
+                style={{
+                  display: 'block',
+                  color: isOverdue ? '#ff8a78' : 'var(--yellow)',
+                  fontSize: 30,
+                  lineHeight: 1.1,
+                }}
+              >
+                {maintenance.remainingKm !== null
+                  ? formatNumber(maintenance.remainingKm)
+                  : '—'}{' '}
+                <small style={{ color: '#aeb6ae', fontFamily: 'var(--font-body)', fontSize: 11 }}>
+                  كم
+                </small>
+              </strong>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="oil-date" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                التاريخ
-              </label>
-              <input
-                id="oil-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+          <div className="mt-4">
+            <div className="progress">
+              <div
+                className={`progress__bar ${isOverdue ? 'progress__bar--overdue' : ''}`}
+                style={{ width: `${progressPercent}%` }}
               />
             </div>
+            <div className="progress__labels" style={{ color: '#aeb6ae' }}>
+              <span>
+                آخر تغيير:{' '}
+                <strong className="mono" style={{ color: '#fffdf4' }}>
+                  {latestOil ? formatNumber(latestOil.current_km) : '—'}
+                </strong>{' '}
+                كم
+              </span>
+              <span>
+                الموعد القادم:{' '}
+                <strong className="mono" style={{ color: '#fffdf4' }}>
+                  {latestOil ? formatNumber(latestOil.next_due_km) : '—'}
+                </strong>{' '}
+                كم
+              </span>
+            </div>
+          </div>
 
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="stat stat--dark" style={{ borderColor: '#3b443c', background: '#1e2620' }}>
+              <span className="stat__label">أحدث عداد</span>
+              <span className="stat__value" style={{ fontSize: 21 }}>
+                {maintenance.latestOdometer !== null
+                  ? formatNumber(maintenance.latestOdometer)
+                  : '—'}
+                <span className="stat__unit">كم</span>
+              </span>
+            </div>
+            <div className="stat stat--dark" style={{ borderColor: '#3b443c', background: '#1e2620' }}>
+              <span className="stat__label">الموعد القادم</span>
+              <span className="stat__value" style={{ fontSize: 21 }}>
+                {latestOil ? formatNumber(latestOil.next_due_km) : '—'}
+                <span className="stat__unit">كم</span>
+              </span>
+            </div>
+            <div className="stat stat--dark" style={{ borderColor: '#3b443c', background: '#1e2620' }}>
+              <span className="stat__label">الفلتر</span>
+              <span className="stat__value" style={{ fontSize: 19 }}>
+                {latestOil ? (latestOil.filter_changed ? 'مُغيّر' : 'لم يُغيّر') : '—'}
+              </span>
+            </div>
+            <div className="stat stat--dark" style={{ borderColor: '#3b443c', background: '#1e2620' }}>
+              <span className="stat__label">آخر نوع زيت</span>
+              <span className="stat__value" style={{ fontSize: 13, lineHeight: 1.35 }}>
+                {latestOil ? latestOil.oil_type : '—'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="split split--reverse">
+        <section className="panel panel--accent">
+          <div className="panel__head">
             <div>
-              <label htmlFor="oil-type" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                نوع الزيت
-              </label>
-              <input
-                id="oil-type"
-                type="text"
-                value={oilType}
-                onChange={(e) => setOilType(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-              />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {OIL_PRESETS.map((preset) => (
+              <h2 className="panel__title">تسجيل تغيير زيت</h2>
+              <p className="panel__sub">حدّد العداد الحالي والموعد القادم.</p>
+            </div>
+            <span className="panel__meta">صيانة</span>
+          </div>
+
+          <div className="panel__body">
+            <form onSubmit={handleSubmit} className="form-stack">
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="oil-date" className="field__label">
+                    التاريخ
+                  </label>
+                  <input
+                    id="oil-date"
+                    type="date"
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                    className="input"
+                  />
+                  <span className="field__hint">{formatArabicDate(date)}</span>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="oil-type" className="field__label">
+                    نوع الزيت
+                  </label>
+                  <input
+                    id="oil-type"
+                    type="text"
+                    value={oilType}
+                    onChange={(event) => setOilType(event.target.value)}
+                    className="input"
+                  />
+                </div>
+              </div>
+
+              <div className="segmented" role="group" aria-label="مدة الزيت">
+                {OIL_PRESETS.map((preset, index) => (
                   <button
                     key={preset}
                     type="button"
@@ -190,180 +274,174 @@ export const OilView: React.FC<OilViewProps> = ({
                       else if (preset.includes('15,000')) applyInterval(15000);
                       else applyInterval(5000);
                     }}
-                    className={`min-h-[36px] rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                      oilType === preset
-                        ? 'border-slate-900 bg-slate-900 text-amber-400'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    aria-pressed={oilType === preset}
+                    className="segmented__btn"
+                    style={{ fontSize: 11 }}
                   >
-                    {preset}
+                    {index === 0 ? '5,000 كم' : index === 1 ? '10,000 كم' : '15,000 كم'}
                   </button>
                 ))}
               </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="oil-current-km" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  العداد الحالي (كم)
-                </label>
-                <input
-                  id="oil-current-km"
-                  type="number"
-                  step="1"
-                  min="1"
-                  value={currentKm}
-                  onChange={(e) => setCurrentKm(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-                />
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="oil-current-km" className="field__label">
+                    العداد الحالي (كم)
+                  </label>
+                  <input
+                    id="oil-current-km"
+                    type="number"
+                    inputMode="numeric"
+                    step="1"
+                    min="1"
+                    value={currentKm}
+                    onChange={(event) => setCurrentKm(event.target.value)}
+                    className="input input--number"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="oil-next-km" className="field__label">
+                    التغيير القادم (كم)
+                  </label>
+                  <input
+                    id="oil-next-km"
+                    type="number"
+                    inputMode="numeric"
+                    step="1"
+                    min="1"
+                    value={nextDueKm}
+                    onChange={(event) => setNextDueKm(event.target.value)}
+                    className="input input--number"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="oil-next-km" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  التغيير القادم (كم)
-                </label>
-                <input
-                  id="oil-next-km"
-                  type="number"
-                  step="1"
-                  min="1"
-                  value={nextDueKm}
-                  onChange={(e) => setNextDueKm(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">ضبط الموعد القادم:</span>
-              <button
-                type="button"
-                onClick={() => applyInterval(5000)}
-                className="min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
-              >
-                + 5,000 كم
-              </button>
-              <button
-                type="button"
-                onClick={() => applyInterval(10000)}
-                className="min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
-              >
-                + 10,000 كم
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 items-end">
-              <div>
-                <label htmlFor="oil-cost" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  التكلفة (ج.م)
-                </label>
-                <input
-                  id="oil-cost"
-                  type="number"
-                  step="1"
-                  min="0"
-                  value={cost}
-                  onChange={(e) => setCost(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-base font-bold text-slate-900 tabular-nums focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-                />
+              <div className="btn-row">
+                <button type="button" onClick={() => applyInterval(5000)} className="btn btn--sm btn--ghost">
+                  + 5,000 كم
+                </button>
+                <button type="button" onClick={() => applyInterval(10000)} className="btn btn--sm btn--ghost">
+                  + 10,000 كم
+                </button>
               </div>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={filterChanged}
-                onClick={() => setFilterChanged((v) => !v)}
-                className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition-colors ${
-                  filterChanged
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : 'border-slate-300 bg-slate-50 text-slate-700'
-                }`}
-              >
-                <Check className={`h-4 w-4 ${filterChanged ? 'opacity-100' : 'opacity-25'}`} aria-hidden="true" />
-                <span>تغيير الفلتر: {filterChanged ? 'نعم' : 'لا'}</span>
-              </button>
-            </div>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="oil-cost" className="field__label">
+                    التكلفة (ج.م)
+                  </label>
+                  <input
+                    id="oil-cost"
+                    type="number"
+                    inputMode="decimal"
+                    step="1"
+                    min="0"
+                    value={cost}
+                    onChange={(event) => setCost(event.target.value)}
+                    className="input input--number"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="oil-notes" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                ملاحظات الصيانة
-              </label>
-              <input
-                id="oil-notes"
-                type="text"
-                placeholder="مثال: فلتر زيت + فلتر جاز"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-base font-bold text-amber-400 transition-colors hover:bg-slate-800"
-            >
-              <Plus className="h-5 w-5" aria-hidden="true" />
-              <span>حفظ سجل تغيير الزيت</span>
-            </button>
-
-            {error && (
-              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-                {error}
-              </p>
-            )}
-            {feedback && (
-              <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
-                {feedback}
-              </p>
-            )}
-          </form>
-        </section>
-
-        {/* Oil History */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">سجل تغييرات الزيت</h2>
-            <span className="text-xs font-medium text-slate-500 tabular-nums">
-              {sortedLogs.length} سجل
-            </span>
-          </div>
-
-          {sortedLogs.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
-              لا توجد سجلات صيانة مسجلة بعد.
-            </p>
-          ) : (
-            <ul data-testid="oil-logs-list" className="divide-y divide-slate-100">
-              {sortedLogs.map((log) => (
-                <li key={log.id} className="flex items-start justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-slate-900">
-                      <span>{log.oil_type}</span>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="tabular-nums">{formatCurrencyEGP(log.cost)}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 tabular-nums">
-                      <span>{formatArabicDate(log.date)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>عند {formatNumber(log.current_km)} كم ← القادم {formatNumber(log.next_due_km)} كم</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{log.filter_changed ? 'تم تغيير الفلتر' : 'بدون تغيير فلتر'}</span>
-                    </div>
-                    {log.notes && <p className="text-xs text-slate-600">{log.notes}</p>}
-                  </div>
-
+                <div className="field" style={{ justifyContent: 'flex-end' }}>
+                  <span className="field__label">تغيير الفلتر</span>
                   <button
                     type="button"
-                    onClick={() => onDeleteLog(log.id)}
-                    aria-label={`حذف سجل الزيت بتاريخ ${log.date}`}
-                    className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    role="switch"
+                    aria-checked={filterChanged}
+                    onClick={() => setFilterChanged((value) => !value)}
+                    className={`btn ${filterChanged ? 'btn--secondary' : 'btn--outline'} btn--block`}
+                    style={{ minHeight: 48 }}
                   >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <Check
+                      aria-hidden="true"
+                      style={{ opacity: filterChanged ? 1 : 0.3 }}
+                    />
+                    <span>{filterChanged ? 'تم تغيير الفلتر' : 'بدون تغيير فلتر'}</span>
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="oil-notes" className="field__label">
+                  ملاحظات الصيانة
+                </label>
+                <input
+                  id="oil-notes"
+                  type="text"
+                  placeholder="مثال: فلتر زيت + فلتر جاز"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  className="input"
+                />
+              </div>
+
+              <button type="submit" className="btn btn--primary btn--lg btn--block">
+                <Plus aria-hidden="true" />
+                <span>حفظ سجل تغيير الزيت</span>
+              </button>
+
+              {error && (
+                <p role="alert" className="notice notice--error">
+                  {error}
+                </p>
+              )}
+              {feedback && (
+                <p role="status" className="notice notice--success">
+                  {feedback}
+                </p>
+              )}
+            </form>
+          </div>
+        </section>
+
+        <section className="panel" aria-labelledby="oil-log-title">
+          <div className="panel__head">
+            <div>
+              <h2 id="oil-log-title" className="panel__title">
+                سجل الصيانة
+              </h2>
+              <p className="panel__sub">كل تغيير زيت وفلتر مع العداد والتكلفة.</p>
+            </div>
+            <span className="panel__meta">{sortedLogs.length} سجل</span>
+          </div>
+          <div className="panel__body">
+            {sortedLogs.length === 0 ? (
+              <div className="ledger__empty">
+                <strong>لا توجد سجلات صيانة</strong>
+                أضف أول تغيير زيت لتشغيل تنبيه الصيانة.
+              </div>
+            ) : (
+              <ul data-testid="oil-logs-list" className="ledger">
+                {sortedLogs.map((log) => (
+                  <li key={log.id} className="ledger__row">
+                    <div className="ledger__main">
+                      <div className="ledger__title">
+                        <Droplets size={14} aria-hidden="true" />
+                        <span>{log.oil_type}</span>
+                      </div>
+                      <div className="ledger__meta">
+                        <span>{formatArabicDate(log.date)}</span>
+                        <span className="mono">
+                          {formatNumber(log.current_km)} ← {formatNumber(log.next_due_km)} كم
+                        </span>
+                        <span>{log.filter_changed ? 'فلتر مُغيّر' : 'بدون فلتر'}</span>
+                      </div>
+                      {log.notes && <p className="ledger__notes">{log.notes}</p>}
+                      <div className="inline-meta mt-1">
+                        <Gauge size={12} aria-hidden="true" />
+                        <span>{formatCurrencyEGP(log.cost)}</span>
+                      </div>
+                    </div>
+                    <DeleteButton
+                      label={`سجل الزيت بتاريخ ${log.date}`}
+                      onConfirm={() => onDeleteLog(log.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       </div>
     </div>

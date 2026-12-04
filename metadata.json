@@ -1,6 +1,6 @@
 {
-  "name": "مدار المعدات - إدارة الونش والربع نقل",
-  "description": "نظام إدارة تشغيل الونش وسيارة الربع نقل والسائقين والوقود والصيانة بدون إنترنت",
+  "name": "Segelly — إدارة الونش والربع نقل",
+  "description": "تطبيق عربي للعمل الميداني: ساعات الونش، ورديات الربع نقل والسائقين، السولار، الصيانة، والتقارير. يعمل بدون إنترنت.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

@@ -6,6 +6,7 @@ import {
   computeOperationsReport,
   getMaintenanceStatus,
 } from './calculations';
+import { FATHER_DRIVER_ID, SELF_DRIVER_ID } from './drivers';
 
 test('calculates km per liter between consecutive odometer readings', () => {
   const logs: FuelLog[] = [
@@ -172,4 +173,80 @@ test('separates truck operating hours from split driver hours and calculates dai
   assert.equal(d1Row?.totalWage, 400); // 1 day * 400
   assert.equal(d2Row?.totalWage, 240); // 4 hours * 60
   assert.equal(report.totalDriverWages, 640);
+});
+
+test('keeps owner and father evening shifts out of driver wages while counting truck hours', () => {
+  const drivers: Driver[] = [
+    {
+      id: 'd1',
+      created_at: '2026-11-01T08:00:00Z',
+      is_synced: false,
+      name: 'أحمد محمود',
+      phone: '',
+      pay_type: 'daily',
+      rate: 400,
+      is_active: true,
+    },
+  ];
+
+  const truckShifts: TruckShift[] = [
+    {
+      id: 'day-1',
+      created_at: '2026-12-03T08:00:00Z',
+      is_synced: false,
+      date: '2026-12-03',
+      shift_type: 'day',
+      driver_id: 'd1',
+      start_time: '08:00 ص',
+      end_time: '04:00 م',
+      truck_hours: 8,
+      driver_hours: 8,
+    },
+    {
+      id: 'evening-owner',
+      created_at: '2026-12-03T16:00:00Z',
+      is_synced: false,
+      date: '2026-12-03',
+      shift_type: 'evening',
+      driver_id: SELF_DRIVER_ID,
+      start_time: '04:00 م',
+      end_time: '12:00 ص',
+      truck_hours: 8,
+      driver_hours: 8,
+    },
+    {
+      id: 'evening-father',
+      created_at: '2026-12-04T16:00:00Z',
+      is_synced: false,
+      date: '2026-12-04',
+      shift_type: 'evening',
+      driver_id: FATHER_DRIVER_ID,
+      start_time: '05:00 م',
+      end_time: '12:00 ص',
+      truck_hours: 7,
+      driver_hours: 7,
+    },
+  ];
+
+  const report = computeOperationsReport({
+    craneLogs: [],
+    drivers,
+    truckShifts,
+    fuelLogs: [],
+    oilChanges: [],
+    filter: {
+      preset: 'custom',
+      customFrom: '2026-12-03',
+      customTo: '2026-12-04',
+      driverId: 'all',
+    },
+    referenceDate: new Date(2026, 11, 4),
+  });
+
+  assert.equal(report.totalTruckOperatingHours, 23);
+  assert.equal(report.totalDriverWorkedHours, 23);
+  assert.equal(report.driverBreakdown.length, 1);
+  assert.equal(report.totalDriverWages, 400);
+  assert.equal(report.internalShiftsCount, 2);
+  assert.equal(report.internalDriverHours, 15);
 });

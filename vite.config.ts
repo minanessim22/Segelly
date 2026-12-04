@@ -6,7 +6,10 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const appBase = (process.env.VITE_BASE || '/').replace(/\/?$/, '/');
+
   return {
+    base: appBase,
     plugins: [
       react(),
       tailwindcss(),
@@ -14,32 +17,70 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
-          id: '/',
+          id: './',
           name: 'مدار المعدات — إدارة الونش والربع نقل',
           short_name: 'مدار المعدات',
           description: 'نظام إدارة تشغيل الونش وسيارة الربع نقل والسائقين والوقود والصيانة بدون إنترنت',
-          theme_color: '#111827',
-          background_color: '#F4F5F7',
+          theme_color: '#151B17',
+          background_color: '#E8E7DE',
           display: 'standalone',
+          orientation: 'portrait-primary',
           dir: 'rtl',
           lang: 'ar',
-          start_url: '/',
-          scope: '/',
+          categories: ['business', 'productivity', 'utilities'],
+          screenshots: [
+            {
+              src: './screenshots/mobile.png',
+              sizes: '390x844',
+              type: 'image/png',
+              form_factor: 'narrow',
+              label: 'لوحة اليوم وتسجيل ساعات الونش',
+            },
+            {
+              src: './screenshots/desktop.png',
+              sizes: '1440x1000',
+              type: 'image/png',
+              form_factor: 'wide',
+              label: 'لوحة تشغيل الونش على سطح المكتب',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'بدء مؤقت الونش',
+              short_name: 'الونش',
+              description: 'افتح شاشة تسجيل ساعات الونش',
+              url: './?tab=crane',
+            },
+            {
+              name: 'تسجيل سولار',
+              short_name: 'السولار',
+              description: 'سجّل تفويلة جديدة',
+              url: './?tab=fuel',
+            },
+            {
+              name: 'تقرير الشهر',
+              short_name: 'التقارير',
+              description: 'افتح التقارير والتصدير',
+              url: './?tab=reports',
+            },
+          ],
+          start_url: '.',
+          scope: '.',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: './pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: './pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: './pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -48,36 +89,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
+          navigateFallback: `${appBase}index.html`,
         },
         devOptions: {
           enabled: true,

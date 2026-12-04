@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import {
   calculateRangeDurationHours,
   dateToTime12,
+  formatArabicDate,
+  formatArabicMonthYear,
   formatDurationHMS,
   formatTime12Arabic,
+  getMonthRange,
+  parseTime12Arabic,
 } from './time';
 
 test('formats 12-hour times in Arabic AM/PM (ص/م)', () => {
@@ -55,4 +59,27 @@ test('calculates daytime and overnight midnight-crossing shift durations accurat
 test('formats elapsed milliseconds as HH:MM:SS', () => {
   assert.equal(formatDurationHMS(3661_000), '01:01:01');
   assert.equal(formatDurationHMS(0), '00:00:00');
+});
+
+test('formats Arabic dates with Latin digits for consistency with the UI', () => {
+  const formatted = formatArabicDate('2026-12-04');
+  assert.match(formatted, /2026/);
+  assert.match(formatted, /4/);
+  assert.doesNotMatch(formatted, /٢٠٢٦/);
+});
+
+test('parses stored 12-hour Arabic times back into picker values', () => {
+  assert.deepEqual(parseTime12Arabic('08:00 ص'), { hour: 8, minute: 0, period: 'AM' });
+  assert.deepEqual(parseTime12Arabic('12:00 ص'), { hour: 12, minute: 0, period: 'AM' });
+  assert.deepEqual(parseTime12Arabic('05:30 م'), { hour: 5, minute: 30, period: 'PM' });
+  assert.equal(parseTime12Arabic(''), null);
+  assert.equal(parseTime12Arabic(null), null);
+});
+
+test('builds accurate month ranges for payroll reports, including leap years', () => {
+  assert.deepEqual(getMonthRange('2026-12'), { from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(getMonthRange('2026-02'), { from: '2026-02-01', to: '2026-02-28' });
+  assert.deepEqual(getMonthRange('2024-02'), { from: '2024-02-01', to: '2024-02-29' });
+  assert.match(formatArabicMonthYear('2026-12'), /2026/);
+  assert.match(formatArabicMonthYear('2026-12'), /ديسمبر/);
 });

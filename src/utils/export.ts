@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { Driver } from '../types/fleet';
 import {
   calculateFuelEfficiency,
@@ -7,6 +6,7 @@ import {
   type OperationsReport,
 } from './calculations';
 import { formatArabicDate } from './time';
+import { internalDriverLabel } from './drivers';
 
 export function generateWhatsAppReport(report: OperationsReport, selectedDriverName?: string): string {
   const lines: string[] = [
@@ -35,6 +35,15 @@ export function generateWhatsAppReport(report: OperationsReport, selectedDriverN
       );
     }
     lines.push(`إجمالي مستحقات السائقين: ${formatCurrencyEGP(report.totalDriverWages)}`);
+  }
+
+  if (report.internalShiftsCount > 0) {
+    lines.push(
+      '',
+      `• سهرات قادها المالك أو الوالد: ${report.internalShiftsCount} وردية، ${formatNumber(
+        report.internalDriverHours
+      )} ساعة، بدون أجر.`
+    );
   }
 
   lines.push(
@@ -103,13 +112,15 @@ export function buildCsvContent(report: OperationsReport, drivers: Driver[]): st
     ]),
     [],
     ['سجل ورديات الربع نقل'],
-    ['التاريخ', 'السائق', 'ساعات السيارة', 'ساعات السائق', 'ملاحظات'],
+    ['التاريخ', 'نوع الوردية', 'السائق', 'من', 'إلى', 'ساعات السيارة', 'ساعات السائق'],
     ...report.filteredTruckShifts.map((s) => [
       s.date,
-      driverNameMap.get(s.driver_id) ?? 'سائق',
+      s.shift_type === 'evening' ? 'سهرة' : 'نهاري',
+      driverNameMap.get(s.driver_id) ?? internalDriverLabel(s.driver_id) ?? 'سائق',
+      s.start_time ?? '-',
+      s.end_time ?? '-',
       String(s.truck_hours),
       String(s.driver_hours),
-      s.notes,
     ]),
     [],
     ['سجل السولار'],
@@ -151,7 +162,10 @@ export function downloadCsvReport(report: OperationsReport, drivers: Driver[]): 
   URL.revokeObjectURL(url);
 }
 
-export function downloadExcelReport(report: OperationsReport, drivers: Driver[]): void {
+export async function downloadExcelReport(report: OperationsReport, drivers: Driver[]): Promise<void> {
+  // Keep the heavy spreadsheet library out of the initial app bundle. The
+  // generated chunk is still precached by the service worker for offline use.
+  const XLSX = await import('xlsx');
   const driverNameMap = new Map(drivers.map((d) => [d.id, d.name]));
   const { byId: fuelEff } = calculateFuelEfficiency(report.filteredFuelLogs);
 
@@ -202,13 +216,15 @@ export function downloadExcelReport(report: OperationsReport, drivers: Driver[])
   ]);
 
   const truckSheet = XLSX.utils.aoa_to_sheet([
-    ['التاريخ', 'السائق', 'ساعات السيارة', 'ساعات السائق', 'ملاحظات'],
+    ['التاريخ', 'نوع الوردية', 'السائق', 'من', 'إلى', 'ساعات السيارة', 'ساعات السائق'],
     ...report.filteredTruckShifts.map((s) => [
       s.date,
-      driverNameMap.get(s.driver_id) ?? 'سائق',
+      s.shift_type === 'evening' ? 'سهرة' : 'نهاري',
+      driverNameMap.get(s.driver_id) ?? internalDriverLabel(s.driver_id) ?? 'سائق',
+      s.start_time ?? '-',
+      s.end_time ?? '-',
       s.truck_hours,
       s.driver_hours,
-      s.notes,
     ]),
   ]);
 

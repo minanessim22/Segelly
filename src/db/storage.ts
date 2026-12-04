@@ -16,7 +16,6 @@ const RECORD_KEY = 'fleet_snapshot';
 
 const LS_KEY = 'madar_fleet_snapshot_v1';
 const LS_INIT_KEY = 'madar_fleet_initialized_v1';
-const LS_SYNC_URL_KEY = 'madar_fleet_sync_url_v1';
 
 export function generateUUID(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -144,88 +143,6 @@ export function createSyncFields() {
     created_at: new Date().toISOString(),
     is_synced: false,
   };
-}
-
-export function getSyncWebhookUrl(): string {
-  try {
-    return localStorage.getItem(LS_SYNC_URL_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function setSyncWebhookUrl(url: string): void {
-  try {
-    localStorage.setItem(LS_SYNC_URL_KEY, url.trim());
-  } catch {
-    // ignore
-  }
-}
-
-export function countUnsyncedRecords(snapshot: FleetDatabaseSnapshot): number {
-  return (
-    snapshot.crane_logs.filter((r) => !r.is_synced).length +
-    snapshot.drivers.filter((r) => !r.is_synced).length +
-    snapshot.truck_shifts.filter((r) => !r.is_synced).length +
-    snapshot.fuel_logs.filter((r) => !r.is_synced).length +
-    snapshot.oil_changes.filter((r) => !r.is_synced).length
-  );
-}
-
-/**
- * Attempts real background sync with a user-configured REST/Supabase endpoint
- * when internet connectivity is present. Never fakes sync status if no URL is configured.
- */
-export async function syncWithRemoteEndpoint(
-  snapshot: FleetDatabaseSnapshot,
-  endpointUrl: string
-): Promise<{ synced: boolean; updatedSnapshot: FleetDatabaseSnapshot; error?: string }> {
-  if (!endpointUrl || !navigator.onLine) {
-    return { synced: false, updatedSnapshot: snapshot };
-  }
-
-  const payload = {
-    crane_logs: snapshot.crane_logs.filter((r) => !r.is_synced),
-    drivers: snapshot.drivers.filter((r) => !r.is_synced),
-    truck_shifts: snapshot.truck_shifts.filter((r) => !r.is_synced),
-    fuel_logs: snapshot.fuel_logs.filter((r) => !r.is_synced),
-    oil_changes: snapshot.oil_changes.filter((r) => !r.is_synced),
-  };
-
-  try {
-    const res = await fetch(endpointUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      return {
-        synced: false,
-        updatedSnapshot: snapshot,
-        error: `HTTP ${res.status}`,
-      };
-    }
-
-    const markSynced = <T extends { is_synced: boolean }>(arr: T[]): T[] =>
-      arr.map((item) => ({ ...item, is_synced: true }));
-
-    const updatedSnapshot: FleetDatabaseSnapshot = {
-      ...snapshot,
-      crane_logs: markSynced(snapshot.crane_logs),
-      drivers: markSynced(snapshot.drivers),
-      truck_shifts: markSynced(snapshot.truck_shifts),
-      fuel_logs: markSynced(snapshot.fuel_logs),
-      oil_changes: markSynced(snapshot.oil_changes),
-    };
-    persistSnapshot(updatedSnapshot);
-    return { synced: true, updatedSnapshot };
-  } catch (err) {
-    return {
-      synced: false,
-      updatedSnapshot: snapshot,
-      error: err instanceof Error ? err.message : 'Network error',
-    };
-  }
 }
 
 export type {

@@ -16,10 +16,12 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={install}
-        className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0"
+        className="install-button"
+        aria-label="تثبيت التطبيق"
+        title="تثبيت التطبيق"
       >
-        <Download className="h-4 w-4" aria-hidden="true" />
-        <span>تثبيت التطبيق</span>
+        <Download aria-hidden="true" />
+        <span>تثبيت</span>
       </button>
     );
   }
@@ -30,24 +32,28 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+          className="install-button"
+          aria-label="تثبيت التطبيق على آيفون"
+          title="تثبيت التطبيق"
         >
-          <Smartphone className="h-4 w-4 text-amber-400" aria-hidden="true" />
-          <span>تثبيت على آيفون</span>
+          <Smartphone aria-hidden="true" />
+          <span>تثبيت</span>
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <h3 className="text-lg font-bold text-slate-900">تثبيت التطبيق على آيفون / آيباد</h3>
-              <ol className="mt-3 space-y-2 text-sm text-slate-700 list-decimal list-inside">
-                <li>اضغط على زر <strong>المشاركة (Share)</strong> في شريط متصفح Safari.</li>
-                <li>مرر للأسفل واختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.</li>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
+            <div className="panel w-full max-w-sm p-5" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
+              <h3 id="ios-install-title" className="page-head__title" style={{ fontSize: 20 }}>
+                تثبيت التطبيق على آيفون
+              </h3>
+              <ol className="mt-3 space-y-2 text-sm" style={{ color: 'var(--muted)', lineHeight: 1.7 }}>
+                <li>1. اضغط على زر المشاركة (Share) في شريط Safari.</li>
+                <li>2. اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).</li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 min-h-[44px] w-full rounded-xl bg-slate-900 text-sm font-bold text-white hover:bg-slate-800"
+                className="btn btn--primary btn--block mt-5"
               >
                 إغلاق
               </button>
@@ -67,12 +73,9 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div
-      role="status"
-      className="no-print fixed bottom-20 left-4 z-50 flex items-center gap-2 rounded-lg border border-amber-400 bg-slate-900 px-3 py-2 text-xs font-semibold text-amber-300 shadow-lg lg:bottom-4"
-    >
-      <WifiOff className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-      <span>وضع عدم الاتصال — الحفظ محلياً على الجهاز</span>
+    <div role="status" className="offline-banner no-print">
+      <WifiOff aria-hidden="true" />
+      <span>أنت بدون إنترنت الآن. كل السجلات محفوظة على هذا الجهاز ويستمر العمل بشكل طبيعي.</span>
     </div>
   );
 };

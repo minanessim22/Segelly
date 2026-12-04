@@ -31,12 +31,21 @@ export interface Driver extends SyncMetadata {
   is_active: boolean;
 }
 
+export type TruckShiftType = 'day' | 'evening';
+
 export interface TruckShift extends SyncMetadata {
   date: string; // YYYY-MM-DD
+  /**
+   * Older snapshots have no shift_type. Those rows are treated as day shifts.
+   */
+  shift_type?: TruckShiftType;
   driver_id: string;
+  start_time?: string | null; // 12-hour format with ص / م
+  end_time?: string | null; // 12-hour format with ص / م
   truck_hours: number;
   driver_hours: number;
-  notes: string;
+  /** Legacy field kept for backward compatibility; the shift UI no longer uses it. */
+  notes?: string;
 }
 
 export interface FuelLog extends SyncMetadata {
@@ -73,6 +82,10 @@ export interface FleetDatabaseSnapshot {
   fuel_logs: FuelLog[];
   oil_changes: OilChange[];
   active_crane_timer: ActiveCraneTimer | null;
+  /** The driver used to auto-create each new day's standard 8–4 shift. */
+  truck_default_driver_id?: string | null;
+  /** Prevents re-creating a deleted auto shift on the same date. */
+  last_truck_auto_date?: string | null;
 }
 
 export type AppTab = 'crane' | 'truck' | 'fuel' | 'oil' | 'reports';

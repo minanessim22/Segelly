@@ -8,6 +8,7 @@ import type {
   TruckShift,
 } from '../types/fleet';
 import { getLocalDateString, pad2 } from './time';
+import { isInternalDriver } from './drivers';
 
 export interface FuelEfficiencyEntry {
   kmDriven: number;
@@ -42,6 +43,8 @@ export interface OperationsReport {
   totalTruckOperatingHours: number;
   totalDriverWorkedHours: number;
   totalDriverWages: number;
+  internalDriverHours: number;
+  internalShiftsCount: number;
   driverBreakdown: DriverReportRow[];
   totalFuelLiters: number;
   totalFuelCost: number;
@@ -278,6 +281,7 @@ export function computeOperationsReport(params: {
   const shiftsByDriver = new Map<string, TruckShift[]>();
 
   for (const shift of filteredTruckShifts) {
+    if (isInternalDriver(shift.driver_id)) continue;
     const existing = shiftsByDriver.get(shift.driver_id) ?? [];
     existing.push(shift);
     shiftsByDriver.set(shift.driver_id, existing);
@@ -318,6 +322,11 @@ export function computeOperationsReport(params: {
   const totalDriverWages = round2(
     driverBreakdown.reduce((sum, row) => sum + row.totalWage, 0)
   );
+  const internalShifts = filteredTruckShifts.filter((shift) => isInternalDriver(shift.driver_id));
+  const internalDriverHours = round2(
+    internalShifts.reduce((sum, shift) => sum + shift.driver_hours, 0)
+  );
+  const internalShiftsCount = internalShifts.length;
   const totalFuelLiters = round2(
     filteredFuelLogs.reduce((sum, f) => sum + f.liters, 0)
   );
@@ -341,6 +350,8 @@ export function computeOperationsReport(params: {
     totalTruckOperatingHours,
     totalDriverWorkedHours,
     totalDriverWages,
+    internalDriverHours,
+    internalShiftsCount,
     driverBreakdown,
     totalFuelLiters,
     totalFuelCost,

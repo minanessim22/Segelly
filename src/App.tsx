@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Construction, Fuel, Truck, Wrench } from 'lucide-react';
+import {
+  BarChart3,
+  CalendarDays,
+  Construction,
+  Fuel,
+  HardDrive,
+  Truck,
+  Wrench,
+} from 'lucide-react';
 import { CraneView } from './components/CraneView';
 import { FuelView } from './components/FuelView';
 import { MaintenanceBanner } from './components/MaintenanceBanner';
@@ -7,15 +15,13 @@ import { OilView } from './components/OilView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { ReportsView } from './components/ReportsView';
 import { TruckDriversView } from './components/TruckDriversView';
-import { createSeedDatabase } from './db/seed';
 import {
   createSyncFields,
-  getSyncWebhookUrl,
   loadSnapshotAsync,
   persistSnapshot,
   readSnapshotSync,
-  syncWithRemoteEndpoint,
 } from './db/storage';
+import { useFirebaseBackup } from './hooks/useFirebaseBackup';
 import type {
   AppTab,
   CraneLog,
@@ -25,39 +31,82 @@ import type {
   OilChange,
   TruckShift,
 } from './types/fleet';
-import { getMaintenanceStatus } from './utils/calculations';
+import { formatNumber, getMaintenanceStatus } from './utils/calculations';
+import { isDayShift } from './utils/drivers';
 import {
   calculateElapsedDurationHours,
+  formatArabicDate,
+  formatTime12Arabic,
   formatTimestamp12Arabic,
+  getLocalDateString,
 } from './utils/time';
+import { tapFeedback } from './utils/haptics';
 
-const NAV_ITEMS: { id: AppTab; label: string; icon: typeof Construction }[] = [
-  { id: 'crane', label: 'الونش', icon: Construction },
-  { id: 'truck', label: 'الربع نقل', icon: Truck },
-  { id: 'fuel', label: 'السولار', icon: Fuel },
-  { id: 'oil', label: 'الصيانة', icon: Wrench },
-  { id: 'reports', label: 'التقارير', icon: BarChart3 },
+const NAV_ITEMS: { id: AppTab; label: string; shortLabel: string; icon: typeof Construction }[] = [
+  { id: 'crane', label: 'الونش', shortLabel: 'الونش', icon: Construction },
+  { id: 'truck', label: 'الربع نقل', shortLabel: 'الربع نقل', icon: Truck },
+  { id: 'fuel', label: 'السولار', shortLabel: 'السولار', icon: Fuel },
+  { id: 'oil', label: 'الصيانة', shortLabel: 'الصيانة', icon: Wrench },
+  { id: 'reports', label: 'التقارير', shortLabel: 'التقارير', icon: BarChart3 },
 ];
+
+function sumHours(values: number[]): number {
+  return Math.round(values.reduce((total, value) => total + value, 0) * 100) / 100;
+}
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<FleetDatabaseSnapshot>(() => readSnapshotSync());
-  const [activeTab, setActiveTab] = useState<AppTab>('crane');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (typeof window === 'undefined') return 'crane';
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    return NAV_ITEMS.some((item) => item.id === requested) ? (requested as AppTab) : 'crane';
+  });
+  const [hydrated, setHydrated] = useState(false);
+  const [todayKey, setTodayKey] = useState<string>(() => getLocalDateString());
+  const cloudBackup = useFirebaseBackup(snapshot, hydrated);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const next = getLocalDateString();
+      setTodayKey((previous) => (previous === next ? previous : next));
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    try {
+      const url = new URL(window.location.href);
+      if (activeTab === 'crane') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', activeTab);
+      }
+      window.history.replaceState(null, '', url);
+    } catch {
+      // URL state is a convenience, never required for the app to work.
+    }
   }, [activeTab]);
 
-  // Hydrate from IndexedDB on mount so IDB and localStorage stay synchronized
+  // Hydrate from IndexedDB on mount so IDB and localStorage stay synchronized.
   useEffect(() => {
     let mounted = true;
     void loadSnapshotAsync().then((idbSnap) => {
       if (mounted) {
         setSnapshot(idbSnap);
+        setHydrated(true);
       }
     });
     return () => {
       mounted = false;
     };
+  }, []);
+
+  // Ask the browser to keep the local database durable when possible.
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => undefined);
+    }
   }, []);
 
   const updateSnapshot = useCallback(
@@ -71,28 +120,104 @@ export default function App() {
     []
   );
 
-  // Automatic background sync when connection returns (if remote URL configured)
+  // Local-only daily log: once per day, create the standard 8–4 truck shift
+  // for the default driver. If it is deleted, it is not re-created that day.
   useEffect(() => {
-    const runAutoSync = () => {
-      const url = getSyncWebhookUrl();
-      if (!url || !navigator.onLine) return;
-      void syncWithRemoteEndpoint(snapshot, url).then((res) => {
-        if (res.synced) {
-          setSnapshot(res.updatedSnapshot);
-        }
-      });
+    if (!hydrated) return;
+    const activeDrivers = snapshot.drivers.filter((driver) => driver.is_active);
+    const defaultId =
+      activeDrivers.find((driver) => driver.id === snapshot.truck_default_driver_id)?.id ??
+      activeDrivers[0]?.id;
+    if (!defaultId) return;
+
+    const dayShiftExists = snapshot.truck_shifts.some(
+      (shift) => shift.date === todayKey && isDayShift(shift)
+    );
+
+    if (dayShiftExists) {
+      if (
+        snapshot.last_truck_auto_date !== todayKey ||
+        snapshot.truck_default_driver_id !== defaultId
+      ) {
+        updateSnapshot((prev) => ({
+          ...prev,
+          truck_default_driver_id: defaultId,
+          last_truck_auto_date: todayKey,
+        }));
+      }
+      return;
+    }
+
+    if (snapshot.last_truck_auto_date === todayKey) return;
+
+    const autoShift: TruckShift = {
+      ...createSyncFields(),
+      date: todayKey,
+      shift_type: 'day',
+      driver_id: defaultId,
+      start_time: formatTime12Arabic({ hour: 8, minute: 0, period: 'AM' }),
+      end_time: formatTime12Arabic({ hour: 4, minute: 0, period: 'PM' }),
+      truck_hours: 8,
+      driver_hours: 8,
     };
 
-    window.addEventListener('online', runAutoSync);
-    return () => window.removeEventListener('online', runAutoSync);
-  }, [snapshot]);
+    updateSnapshot((prev) => ({
+      ...prev,
+      truck_default_driver_id: defaultId,
+      last_truck_auto_date: todayKey,
+      truck_shifts: [autoShift, ...prev.truck_shifts],
+    }));
+  }, [
+    hydrated,
+    todayKey,
+    snapshot.drivers,
+    snapshot.truck_shifts,
+    snapshot.truck_default_driver_id,
+    snapshot.last_truck_auto_date,
+    updateSnapshot,
+  ]);
 
   const maintenance = useMemo(
     () => getMaintenanceStatus(snapshot.fuel_logs, snapshot.oil_changes),
     [snapshot.fuel_logs, snapshot.oil_changes]
   );
 
-  // Crane handlers
+  // Reflect a live maintenance alert or running crane timer on the installed app icon.
+  useEffect(() => {
+    const badgeNavigator = window.navigator as Navigator & {
+      setAppBadge?: (contents?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    const shouldBadge = maintenance.isAlert || Boolean(snapshot.active_crane_timer);
+    if (shouldBadge) {
+      const badgePromise = badgeNavigator.setAppBadge?.(1);
+      if (badgePromise) void badgePromise.catch(() => undefined);
+    } else {
+      const clearPromise = badgeNavigator.clearAppBadge?.();
+      if (clearPromise) void clearPromise.catch(() => undefined);
+    }
+  }, [maintenance.isAlert, snapshot.active_crane_timer]);
+
+  const today = todayKey;
+  const todayCraneHours = useMemo(
+    () => sumHours(snapshot.crane_logs.filter((log) => log.date === today).map((log) => log.duration_hours)),
+    [snapshot.crane_logs, today]
+  );
+  const todayTruckHours = useMemo(
+    () => sumHours(snapshot.truck_shifts.filter((shift) => shift.date === today).map((shift) => shift.truck_hours)),
+    [snapshot.truck_shifts, today]
+  );
+  const todayEveningHours = useMemo(
+    () =>
+      sumHours(
+        snapshot.truck_shifts
+          .filter((shift) => shift.date === today && shift.shift_type === 'evening')
+          .map((shift) => shift.truck_hours)
+      ),
+    [snapshot.truck_shifts, today]
+  );
+  const activeDriversCount = snapshot.drivers.filter((driver) => driver.is_active).length;
+
   const handleStartTimer = (date: string, notes: string) => {
     updateSnapshot((prev) => ({
       ...prev,
@@ -159,11 +284,10 @@ export default function App() {
   const handleDeleteCraneLog = (id: string) => {
     updateSnapshot((prev) => ({
       ...prev,
-      crane_logs: prev.crane_logs.filter((l) => l.id !== id),
+      crane_logs: prev.crane_logs.filter((log) => log.id !== id),
     }));
   };
 
-  // Driver & Truck Shift handlers
   const handleAddDriver = (entry: Omit<Driver, 'id' | 'created_at' | 'is_synced'>) => {
     const newDriver: Driver = { ...createSyncFields(), ...entry };
     updateSnapshot((prev) => ({
@@ -175,8 +299,8 @@ export default function App() {
   const handleToggleDriverActive = (id: string) => {
     updateSnapshot((prev) => ({
       ...prev,
-      drivers: prev.drivers.map((d) =>
-        d.id === id ? { ...d, is_active: !d.is_active, is_synced: false } : d
+      drivers: prev.drivers.map((driver) =>
+        driver.id === id ? { ...driver, is_active: !driver.is_active, is_synced: false } : driver
       ),
     }));
   };
@@ -189,14 +313,32 @@ export default function App() {
     }));
   };
 
-  const handleDeleteShift = (id: string) => {
+  const handleUpdateShift = (
+    id: string,
+    updates: Partial<Omit<TruckShift, 'id' | 'created_at' | 'is_synced'>>
+  ) => {
     updateSnapshot((prev) => ({
       ...prev,
-      truck_shifts: prev.truck_shifts.filter((s) => s.id !== id),
+      truck_shifts: prev.truck_shifts.map((shift) =>
+        shift.id === id ? { ...shift, ...updates, is_synced: false } : shift
+      ),
     }));
   };
 
-  // Fuel handlers
+  const handleSetDefaultDriver = (driverId: string) => {
+    updateSnapshot((prev) => ({
+      ...prev,
+      truck_default_driver_id: driverId,
+    }));
+  };
+
+  const handleDeleteShift = (id: string) => {
+    updateSnapshot((prev) => ({
+      ...prev,
+      truck_shifts: prev.truck_shifts.filter((shift) => shift.id !== id),
+    }));
+  };
+
   const handleAddFuelLog = (entry: Omit<FuelLog, 'id' | 'created_at' | 'is_synced'>) => {
     const newFuel: FuelLog = { ...createSyncFields(), ...entry };
     updateSnapshot((prev) => ({
@@ -208,11 +350,10 @@ export default function App() {
   const handleDeleteFuelLog = (id: string) => {
     updateSnapshot((prev) => ({
       ...prev,
-      fuel_logs: prev.fuel_logs.filter((f) => f.id !== id),
+      fuel_logs: prev.fuel_logs.filter((log) => log.id !== id),
     }));
   };
 
-  // Oil Change handlers
   const handleAddOilChange = (entry: Omit<OilChange, 'id' | 'created_at' | 'is_synced'>) => {
     const newOil: OilChange = { ...createSyncFields(), ...entry };
     updateSnapshot((prev) => ({
@@ -224,184 +365,213 @@ export default function App() {
   const handleDeleteOilChange = (id: string) => {
     updateSnapshot((prev) => ({
       ...prev,
-      oil_changes: prev.oil_changes.filter((o) => o.id !== id),
+      oil_changes: prev.oil_changes.filter((log) => log.id !== id),
     }));
   };
 
-  // Sync & Reset handlers
-  const handleTriggerSync = async (url: string) => {
-    if (!url.trim()) {
-      return {
-        ok: false,
-        message: 'أدخل رابط الخادم السحابي أولاً لتفعيل المزامنة.',
-      };
-    }
-    if (!navigator.onLine) {
-      return {
-        ok: false,
-        message: 'الجهاز غير متصل بالإنترنت حالياً — تم حفظ الرابط للمزامنة التلقائية لاحقاً.',
-      };
-    }
-    const res = await syncWithRemoteEndpoint(snapshot, url.trim());
-    if (res.synced) {
-      setSnapshot(res.updatedSnapshot);
-      return { ok: true, message: 'تمت مزامنة جميع السجلات مع السحابة بنجاح.' };
-    }
-    return {
-      ok: false,
-      message: `تعذرت المزامنة (${res.error ?? 'خطأ اتصال'}) — السجلات محفوظة محلياً بأمان.`,
-    };
-  };
-
-  const handleResetSeed = () => {
-    const fresh = createSeedDatabase();
-    persistSnapshot(fresh);
-    setSnapshot(fresh);
+  const handleRestoreSnapshot = (restored: FleetDatabaseSnapshot) => {
+    persistSnapshot(restored);
+    setSnapshot(restored);
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] text-[#111827]">
-      {/* Desktop Top Navigation Bar (Strict 3-Zone Contract) */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-800 bg-slate-900 text-white">
-        <div className="mx-auto flex h-[52px] max-w-7xl items-center justify-between gap-4 px-4 lg:h-16 lg:gap-8 lg:px-8">
-          {/* Zone 1: Single text element wordmark */}
-          <span className="text-base font-bold tracking-tight text-amber-400 whitespace-nowrap shrink-0 lg:text-lg">
-            مدار المعدات
-          </span>
+    <div className="min-h-screen">
+      <header className="app-header no-print">
+        <div className="app-header__hazard" />
+        <div className="app-header__inner">
+          <div className="brand">
+            <span className="brand__mark" aria-hidden="true">
+              <Construction size={21} strokeWidth={2.4} />
+            </span>
+            <div className="brand__text">
+              <span className="brand__name">مدار المعدات</span>
+              <span className="brand__sub">تشغيل الونش والربع نقل</span>
+            </div>
+          </div>
 
-          {/* Zone 2: Concise single-line navigation links on desktop */}
-          <nav aria-label="التنقل الرئيسي" className="hidden lg:flex items-center gap-6">
+          <nav className="desktop-nav" aria-label="التنقل الرئيسي">
             {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  data-tab={item.id}
+                  onClick={() => {
+                    tapFeedback();
+                    setActiveTab(item.id);
+                  }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[40px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'border-amber-400 text-amber-400'
-                      : 'border-transparent text-slate-300 hover:text-white'
-                  }`}
+                  className="desktop-nav__item"
                 >
-                  {item.label}
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Single primary action */}
-          <div className="flex items-center shrink-0">
+          <div className="header-tools">
+            <span className="header-status" title="كل البيانات محفوظة على هذا الجهاز فقط">
+              <span className="header-status__dot" aria-hidden="true" />
+              <HardDrive size={13} aria-hidden="true" />
+              <span>حفظ محلي</span>
+            </span>
             <PWAInstallButton />
-            <button
-              type="button"
-              onClick={() => setActiveTab('reports')}
-              className="hidden lg:inline-flex min-h-[40px] items-center rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0"
-            >
-              تقرير واتساب
-            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
-        <MaintenanceBanner
-          maintenance={maintenance}
-          onGoToOil={() => setActiveTab('oil')}
-        />
+      <main className="app-main">
+        <div className="app-stack">
+          <OfflineIndicator />
 
-        {activeTab === 'crane' && (
-          <CraneView
-            logs={snapshot.crane_logs}
-            activeTimer={snapshot.active_crane_timer}
-            onStartTimer={handleStartTimer}
-            onUpdateTimerNotes={handleUpdateTimerNotes}
-            onStopAndSaveTimer={handleStopAndSaveTimer}
-            onCancelTimer={handleCancelTimer}
-            onAddLog={handleAddCraneLog}
-            onDeleteLog={handleDeleteCraneLog}
-          />
-        )}
+          <section className="today-strip no-print" aria-label="ملخص اليوم">
+            <div className="today-strip__head">
+              <div className="today-strip__title">
+                <CalendarDays size={14} aria-hidden="true" />
+                <span>لوحة اليوم</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {snapshot.active_crane_timer && (
+                  <span className="today-strip__live">
+                    <span className="live-dot" aria-hidden="true" />
+                    الونش يعمل
+                  </span>
+                )}
+                <span className="today-strip__date">{formatArabicDate(today)}</span>
+              </div>
+            </div>
+            <div className="today-strip__grid">
+              <div className="today-metric">
+                <span className="today-metric__label">ساعات الونش</span>
+                <span className="today-metric__value">
+                  {formatNumber(todayCraneHours)}
+                  <span className="today-metric__unit">س</span>
+                </span>
+              </div>
+              <div className="today-metric">
+                <span className="today-metric__label">تشغيل الربع نقل</span>
+                <span className="today-metric__value">
+                  {formatNumber(todayTruckHours)}
+                  <span className="today-metric__unit">س</span>
+                </span>
+              </div>
+              <div className="today-metric">
+                <span className="today-metric__label">السائقون</span>
+                <span className="today-metric__value">
+                  {formatNumber(activeDriversCount)}
+                  <span className="today-metric__unit">سائق</span>
+                </span>
+              </div>
+              <div className="today-metric today-metric--extra">
+                <span className="today-metric__label">ساعات السهرات</span>
+                <span className="today-metric__value">
+                  {formatNumber(todayEveningHours)}
+                  <span className="today-metric__unit">س</span>
+                </span>
+              </div>
+            </div>
+          </section>
 
-        {activeTab === 'truck' && (
-          <TruckDriversView
-            drivers={snapshot.drivers}
-            shifts={snapshot.truck_shifts}
-            onAddDriver={handleAddDriver}
-            onToggleDriverActive={handleToggleDriverActive}
-            onAddShift={handleAddShift}
-            onDeleteShift={handleDeleteShift}
-          />
-        )}
+          {activeTab !== 'oil' && (
+            <MaintenanceBanner
+              maintenance={maintenance}
+              onGoToOil={() => setActiveTab('oil')}
+            />
+          )}
 
-        {activeTab === 'fuel' && (
-          <FuelView
-            logs={snapshot.fuel_logs}
-            onAddLog={handleAddFuelLog}
-            onDeleteLog={handleDeleteFuelLog}
-          />
-        )}
+          <div key={activeTab} className="tab-stage">
+            {activeTab === 'crane' && (
+              <CraneView
+                logs={snapshot.crane_logs}
+                activeTimer={snapshot.active_crane_timer}
+                onStartTimer={handleStartTimer}
+                onUpdateTimerNotes={handleUpdateTimerNotes}
+                onStopAndSaveTimer={handleStopAndSaveTimer}
+                onCancelTimer={handleCancelTimer}
+                onAddLog={handleAddCraneLog}
+                onDeleteLog={handleDeleteCraneLog}
+              />
+            )}
 
-        {activeTab === 'oil' && (
-          <OilView
-            logs={snapshot.oil_changes}
-            maintenance={maintenance}
-            onAddLog={handleAddOilChange}
-            onDeleteLog={handleDeleteOilChange}
-          />
-        )}
+          {activeTab === 'truck' && (
+            <TruckDriversView
+              drivers={snapshot.drivers}
+              shifts={snapshot.truck_shifts}
+              defaultDriverId={snapshot.truck_default_driver_id ?? null}
+              onAddDriver={handleAddDriver}
+              onToggleDriverActive={handleToggleDriverActive}
+              onSetDefaultDriver={handleSetDefaultDriver}
+              onAddShift={handleAddShift}
+              onUpdateShift={handleUpdateShift}
+              onDeleteShift={handleDeleteShift}
+            />
+          )}
 
-        {activeTab === 'reports' && (
-          <ReportsView
-            snapshot={snapshot}
-            onTriggerSync={handleTriggerSync}
-            onResetSeed={handleResetSeed}
-          />
-        )}
+          {activeTab === 'fuel' && (
+            <FuelView
+              logs={snapshot.fuel_logs}
+              onAddLog={handleAddFuelLog}
+              onDeleteLog={handleDeleteFuelLog}
+            />
+          )}
+
+          {activeTab === 'oil' && (
+            <OilView
+              logs={snapshot.oil_changes}
+              maintenance={maintenance}
+              onAddLog={handleAddOilChange}
+              onDeleteLog={handleDeleteOilChange}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsView
+              snapshot={snapshot}
+              cloudBackup={cloudBackup}
+              onRestoreSnapshot={handleRestoreSnapshot}
+            />
+          )}
+          </div>
+        </div>
       </main>
 
-      {/* Mobile Bottom Thumb Navigation Bar */}
-      <nav
-        aria-label="التنقل السفلي"
-        className="no-print fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
-      >
-        <div className="grid h-16 grid-cols-5 items-center">
+      <nav className="mobile-nav no-print" aria-label="التنقل السفلي">
+        <div className="mobile-nav__hazard" />
+        <div className="mobile-nav__grid">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
-            const showOilAlertBadge = item.id === 'oil' && maintenance.isAlert;
+            const showOilAlert = item.id === 'oil' && maintenance.isAlert;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                data-tab={item.id}
+                onClick={() => {
+                  tapFeedback();
+                  setActiveTab(item.id);
+                }}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-1 px-1 transition-colors ${
-                  isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
-                }`}
+                className="mobile-nav__item"
               >
-                <span
-                  className={`flex h-7 w-11 items-center justify-center rounded-lg transition-colors ${
-                    isActive ? 'bg-amber-400 text-slate-950' : ''
-                  }`}
-                >
-                  <Icon className="h-[20px] w-[20px]" aria-hidden="true" />
+                <span className="mobile-nav__icon">
+                  <Icon aria-hidden="true" />
+                  {showOilAlert && (
+                    <>
+                      <span className="mobile-nav__alert" aria-hidden="true" />
+                      <span className="sr-only">يوجد تنبيه صيانة</span>
+                    </>
+                  )}
                 </span>
-                <span className="text-[11px] font-bold leading-none whitespace-nowrap">
-                  {item.label}
-                </span>
-                {showOilAlertBadge && (
-                  <span className="sr-only">يوجد تنبيه صيانة</span>
-                )}
+                <span className="mobile-nav__label">{item.shortLabel}</span>
               </button>
             );
           })}
         </div>
       </nav>
-
-      <OfflineIndicator />
     </div>
   );
 }

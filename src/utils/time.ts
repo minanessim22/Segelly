@@ -35,6 +35,53 @@ export function formatTimestamp12Arabic(ts: number): string {
   return formatTime12Arabic(dateToTime12(ts));
 }
 
+export function formatDateTimeArabic(ts: number): string {
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(ts));
+}
+
+export function getCurrentMonthKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+}
+
+export function getMonthRange(monthKey: string): { from: string; to: string } {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  const now = new Date();
+  const year = match ? Number(match[1]) : now.getFullYear();
+  const month = match ? Number(match[2]) : now.getMonth() + 1;
+  const safeYear = Number.isFinite(year) && year >= 2000 ? year : now.getFullYear();
+  const safeMonth = Number.isFinite(month) && month >= 1 && month <= 12 ? month : now.getMonth() + 1;
+  const lastDay = new Date(safeYear, safeMonth, 0).getDate();
+  const prefix = `${safeYear}-${pad2(safeMonth)}`;
+  return { from: `${prefix}-01`, to: `${prefix}-${pad2(lastDay)}` };
+}
+
+export function formatArabicMonthYear(monthKey: string): string {
+  const { from } = getMonthRange(monthKey);
+  const [year, month] = from.split('-').map(Number);
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(year, month - 1, 1));
+}
+
+/**
+ * Parses a stored 12-hour Arabic time such as "04:30 م" back into the picker value.
+ */
+export function parseTime12Arabic(value: string | null | undefined): Time12Value | null {
+  if (!value) return null;
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(ص|م)$/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour) || hour < 1 || hour > 12) return null;
+  if (!Number.isFinite(minute) || minute < 0 || minute > 59) return null;
+  return { hour, minute, period: match[3] === 'ص' ? 'AM' : 'PM' };
+}
+
 export function toMinutesFromMidnight(t: Time12Value): number {
   const safeHour = ((t.hour - 1 + 12) % 12) + 1;
   const h24 =
@@ -93,7 +140,7 @@ export function formatArabicDate(isoDate: string): string {
   const parts = isoDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return new Intl.DateTimeFormat('ar-EG', {
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
     weekday: 'short',
     year: 'numeric',
     month: 'short',
