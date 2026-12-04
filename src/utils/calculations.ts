@@ -8,7 +8,10 @@ import type {
   TruckShift,
 } from '../types/fleet';
 import { getLocalDateString, pad2 } from './time';
-import { isInternalDriver } from './drivers';
+import { isEveningShift, isInternalDriver } from './drivers';
+
+/** عدد ساعات اليوم العادي المقابلة لليومية؛ السهرة تُحسب بنسبة (اليومية ÷ 8) للساعة. */
+export const DAILY_WAGE_HOURS = 8;
 
 export interface FuelEfficiencyEntry {
   kmDriven: number;
@@ -29,6 +32,8 @@ export interface DriverReportRow {
   distinctDaysCount: number;
   totalDriverHours: number;
   totalTruckHours: number;
+  eveningHours: number;
+  eveningWage: number;
   totalWage: number;
 }
 
@@ -302,10 +307,21 @@ export function computeOperationsReport(params: {
     const distinctDays = new Set(list.map((s) => s.date));
     const totalDriverHours = round2(list.reduce((sum, s) => sum + s.driver_hours, 0));
     const totalTruckHours = round2(list.reduce((sum, s) => sum + s.truck_hours, 0));
+
+    // السائق اليومي: اليومية مرة لكل يوم له فيه وردية نهارية، والسهرة تُضاف عليها بالساعة.
+    // (لو سائق اشتغل سهرة فقط في يوم، يُحسب له ساعات السهرة بدون يومية كاملة.)
+    const dayShiftDates = new Set(list.filter((s) => !isEveningShift(s)).map((s) => s.date));
+    const eveningHours = round2(
+      list.filter(isEveningShift).reduce((sum, s) => sum + s.driver_hours, 0)
+    );
+    const eveningWage =
+      driver.pay_type === 'hourly'
+        ? 0
+        : round2((eveningHours * driver.rate) / DAILY_WAGE_HOURS);
     const totalWage =
       driver.pay_type === 'hourly'
         ? round2(totalDriverHours * driver.rate)
-        : round2(distinctDays.size * driver.rate);
+        : round2(dayShiftDates.size * driver.rate + eveningWage);
 
     driverBreakdown.push({
       driver,
@@ -313,6 +329,8 @@ export function computeOperationsReport(params: {
       distinctDaysCount: distinctDays.size,
       totalDriverHours,
       totalTruckHours,
+      eveningHours,
+      eveningWage,
       totalWage,
     });
   }

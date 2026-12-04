@@ -250,3 +250,67 @@ test('keeps owner and father evening shifts out of driver wages while counting t
   assert.equal(report.internalShiftsCount, 2);
   assert.equal(report.internalDriverHours, 15);
 });
+
+test('adds evening shift pay on top of the daily wage for daily drivers (rate / 8 per hour)', () => {
+  const drivers: Driver[] = [
+    {
+      id: 'd1',
+      created_at: '2026-11-01T08:00:00Z',
+      is_synced: false,
+      name: 'أحمد محمود',
+      phone: '',
+      pay_type: 'daily',
+      rate: 250,
+      is_active: true,
+    },
+  ];
+
+  const truckShifts: TruckShift[] = [
+    {
+      id: 'day',
+      created_at: '2026-12-03T08:00:00Z',
+      is_synced: false,
+      date: '2026-12-03',
+      shift_type: 'day',
+      driver_id: 'd1',
+      start_time: '08:00 ص',
+      end_time: '04:00 م',
+      truck_hours: 8,
+      driver_hours: 8,
+    },
+    {
+      id: 'evening',
+      created_at: '2026-12-03T16:00:00Z',
+      is_synced: false,
+      date: '2026-12-03',
+      shift_type: 'evening',
+      driver_id: 'd1',
+      start_time: '04:00 م',
+      end_time: '12:00 ص',
+      truck_hours: 8,
+      driver_hours: 8,
+    },
+  ];
+
+  const report = computeOperationsReport({
+    craneLogs: [],
+    drivers,
+    truckShifts,
+    fuelLogs: [],
+    oilChanges: [],
+    filter: {
+      preset: 'today',
+      customFrom: '2026-12-03',
+      customTo: '2026-12-03',
+      driverId: 'all',
+    },
+    referenceDate: new Date(2026, 11, 3),
+  });
+
+  const row = report.driverBreakdown[0];
+  assert.equal(row.distinctDaysCount, 1);
+  assert.equal(row.eveningHours, 8);
+  assert.equal(row.eveningWage, 250);
+  assert.equal(row.totalWage, 500); // 250 يومية + 250 سهرة
+  assert.equal(report.totalDriverWages, 500);
+});
