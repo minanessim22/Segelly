@@ -308,6 +308,18 @@ export default function App() {
     }));
   };
 
+  const handleUpdateDriver = (
+    id: string,
+    updates: Pick<Driver, 'name' | 'phone' | 'pay_type' | 'rate'>
+  ) => {
+    updateSnapshot((prev) => ({
+      ...prev,
+      drivers: prev.drivers.map((driver) =>
+        driver.id === id ? { ...driver, ...updates, is_synced: false } : driver
+      ),
+    }));
+  };
+
   const handleDeleteDriver = (id: string) => {
     updateSnapshot((prev) => {
       // Drivers with shift history stay in the archive so payroll reports
@@ -407,8 +419,8 @@ export default function App() {
               <Construction size={21} strokeWidth={2.4} />
             </span>
             <div className="brand__text">
-              <span className="brand__name">مدار المعدات</span>
-              <span className="brand__sub">تشغيل الونش والربع نقل</span>
+              <span className="brand__name" dir="ltr">Segelly</span>
+              <span className="brand__sub">سِجلّي · تشغيل الونش والربع نقل</span>
             </div>
           </div>
 
@@ -539,6 +551,7 @@ export default function App() {
               defaultDriverId={snapshot.truck_default_driver_id ?? null}
               onAddDriver={handleAddDriver}
               onToggleDriverActive={handleToggleDriverActive}
+              onUpdateDriver={handleUpdateDriver}
               onDeleteDriver={handleDeleteDriver}
               onSetDefaultDriver={handleSetDefaultDriver}
               onAddShift={handleAddShift}

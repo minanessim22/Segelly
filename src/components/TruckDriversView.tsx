@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   Moon,
+  Pencil,
   Plus,
   Sun,
   UserCheck,
@@ -28,6 +29,7 @@ import {
 } from '../utils/time';
 import { tapFeedback } from '../utils/haptics';
 import { DeleteButton } from './DeleteButton';
+import { DriverEditDialog } from './DriverEditDialog';
 import { ShiftTimeline } from './ShiftTimeline';
 import { Time12Picker } from './Time12Picker';
 
@@ -37,6 +39,10 @@ interface TruckDriversViewProps {
   defaultDriverId: string | null;
   onAddDriver: (driver: Omit<Driver, 'id' | 'created_at' | 'is_synced'>) => void;
   onToggleDriverActive: (id: string) => void;
+  onUpdateDriver: (
+    id: string,
+    updates: Pick<Driver, 'name' | 'phone' | 'pay_type' | 'rate'>
+  ) => void;
   onDeleteDriver: (id: string) => void;
   onSetDefaultDriver: (id: string) => void;
   onAddShift: (shift: Omit<TruckShift, 'id' | 'created_at' | 'is_synced'>) => void;
@@ -73,6 +79,7 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
   defaultDriverId,
   onAddDriver,
   onToggleDriverActive,
+  onUpdateDriver,
   onDeleteDriver,
   onSetDefaultDriver,
   onAddShift,
@@ -83,6 +90,7 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateString());
   const [notice, setNotice] = useState<Notice>(null);
   const [driverDeleteNotice, setDriverDeleteNotice] = useState<Notice>(null);
+  const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -782,6 +790,15 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
                       <div className="driver-row__actions">
                         <button
                           type="button"
+                          onClick={() => setEditingDriver(driver)}
+                          className="icon-btn"
+                          aria-label={`تعديل بيانات السائق ${driver.name}`}
+                          title="تعديل بيانات السائق"
+                        >
+                          <Pencil aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => onToggleDriverActive(driver.id)}
                           aria-pressed={driver.is_active}
                           aria-label={
@@ -891,6 +908,20 @@ export const TruckDriversView: React.FC<TruckDriversViewProps> = ({
           )}
         </div>
       </section>
+
+      {editingDriver && (
+        <DriverEditDialog
+          driver={editingDriver}
+          onClose={() => setEditingDriver(null)}
+          onSave={(id, updates) => {
+            onUpdateDriver(id, updates);
+            setDriverDeleteNotice({
+              kind: 'success',
+              text: `تم تحديث بيانات السائق ${updates.name}.`,
+            });
+          }}
+        />
+      )}
     </div>
   );
 };

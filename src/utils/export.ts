@@ -10,7 +10,7 @@ import { internalDriverLabel } from './drivers';
 
 export function generateWhatsAppReport(report: OperationsReport, selectedDriverName?: string): string {
   const lines: string[] = [
-    '*تقرير تشغيل المعدات — مدار المعدات*',
+    '*تقرير تشغيل المعدات — Segelly*',
     `الفترة: ${formatArabicDate(report.dateFrom)} إلى ${formatArabicDate(report.dateTo)}`,
   ];
 
@@ -74,7 +74,7 @@ export function buildCsvContent(report: OperationsReport, drivers: Driver[]): st
   const { byId: fuelEff } = calculateFuelEfficiency(report.filteredFuelLogs);
 
   const rows: string[][] = [
-    ['تقرير تشغيل المعدات — مدار المعدات'],
+    ['تقرير تشغيل المعدات — Segelly'],
     ['من تاريخ', report.dateFrom, 'إلى تاريخ', report.dateTo],
     [],
     ['ملخص المؤشرات'],
@@ -155,7 +155,7 @@ export function downloadCsvReport(report: OperationsReport, drivers: Driver[]): 
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `madar-report-${report.dateFrom}-to-${report.dateTo}.csv`;
+  link.download = `segelly-report-${report.dateFrom}-to-${report.dateTo}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -173,7 +173,7 @@ export async function downloadExcelReport(report: OperationsReport, drivers: Dri
   wb.Workbook = { Views: [{ RTL: true }] };
 
   const summarySheet = XLSX.utils.aoa_to_sheet([
-    ['تقرير تشغيل المعدات — مدار المعدات'],
+    ['تقرير تشغيل المعدات — Segelly'],
     ['من تاريخ', report.dateFrom],
     ['إلى تاريخ', report.dateTo],
     [],
@@ -259,5 +259,5 @@ export async function downloadExcelReport(report: OperationsReport, drivers: Dri
   XLSX.utils.book_append_sheet(wb, fuelSheet, 'السولار');
   XLSX.utils.book_append_sheet(wb, oilSheet, 'الصيانة والزيت');
 
-  XLSX.writeFile(wb, `madar-report-${report.dateFrom}-to-${report.dateTo}.xlsx`);
+  XLSX.writeFile(wb, `segelly-report-${report.dateFrom}-to-${report.dateTo}.xlsx`);
 }

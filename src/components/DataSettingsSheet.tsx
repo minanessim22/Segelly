@@ -44,7 +44,7 @@ export const DataSettingsSheet: React.FC<DataSettingsSheetProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `madar-backup-${today}.json`;
+    link.download = `segelly-backup-${today}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

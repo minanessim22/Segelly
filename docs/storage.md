@@ -21,6 +21,7 @@
 - مفتاح السجل الوحيد: `fleet_snapshot`
 - مفتاح localStorage: `madar_fleet_snapshot_v1`
 - مفتاح التهيئة: `madar_fleet_initialized_v1`
+- ملاحظة: أسماء المفاتيح الداخلية `madar_*` بقيت كما هي للحفاظ على البيانات الحالية، بينما الاسم الظاهر للتطبيق هو **Segelly**.
 - إعدادات Firebase المحلية (إن أُدخلت من التطبيق): `madar_firebase_config_v1`
 - مؤشر الرفع التلقائي لكل حساب: `madar_firebase_auto_backup_v1_{uid}`
 

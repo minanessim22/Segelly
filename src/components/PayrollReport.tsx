@@ -160,7 +160,7 @@ export const PayrollReport: React.FC<PayrollReportProps> = ({
   return (
     <section className="panel payroll-panel" aria-labelledby="payroll-title">
       <div className="payroll-print-head">
-        <div className="payroll-print-brand">مدار المعدات</div>
+        <div className="payroll-print-brand">Segelly</div>
         <h1>كشف قبض شهر {monthLabel}</h1>
         <p>
           الفترة: {formatArabicDate(range.from)} إلى {formatArabicDate(range.to)}

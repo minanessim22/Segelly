@@ -18,9 +18,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: './',
-          name: 'مدار المعدات — إدارة الونش والربع نقل',
-          short_name: 'مدار المعدات',
-          description: 'نظام إدارة تشغيل الونش وسيارة الربع نقل والسائقين والوقود والصيانة بدون إنترنت',
+          name: 'Segelly — إدارة الونش والربع نقل',
+          short_name: 'Segelly',
+          description: 'Segelly — نظام إدارة تشغيل الونش وسيارة الربع نقل والسائقين والوقود والصيانة بدون إنترنت',
           theme_color: '#151B17',
           background_color: '#E8E7DE',
           display: 'standalone',

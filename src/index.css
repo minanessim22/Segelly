@@ -4065,6 +4065,101 @@ svg {
   }
 }
 
+/* Driver edit dialog */
+.driver-edit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 15, 11, 0.7);
+  backdrop-filter: blur(3px);
+}
+
+.driver-edit-panel {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 1px solid #000;
+  border-top: 3px solid var(--yellow);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+.driver-edit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-2);
+}
+
+.driver-edit-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.driver-edit-title svg {
+  width: 17px;
+  height: 17px;
+  color: var(--orange);
+}
+
+.driver-edit-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.driver-edit-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink-2);
+}
+
+.driver-edit-close:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.driver-edit-body {
+  padding: 12px 14px calc(env(safe-area-inset-bottom) + 14px);
+}
+
+@media (max-width: 639px) {
+  .driver-edit-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .driver-edit-panel {
+    max-width: none;
+    max-height: 92dvh;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 4px 4px 0 0;
+  }
+}
+
 /* Header cloud access */
 .header-cloud {
   position: relative;
